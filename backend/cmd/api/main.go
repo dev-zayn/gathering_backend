@@ -439,6 +439,7 @@ func main() {
 		Profiles: profiles,
 		Presence: presence,
 		Players:  playerStore,
+		Sessions: sessions,
 
 		Games:    catalogue,
 		Registry: registry,

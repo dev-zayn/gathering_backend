@@ -104,6 +104,8 @@ func (s *PlayerStore) Create(ctx context.Context, p *model.Player) error {
 	p.Handle = strings.ToLower(p.Handle)
 	now := data.Now()
 	p.CreatedAt, p.UpdatedAt = now, now
+	// Signing up is using the app, as a sign-in is (Touch).
+	p.LastSeenAt = &now
 	return data.Conn(ctx, s.db).Create(p).Error
 }
 

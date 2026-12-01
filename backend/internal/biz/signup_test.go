@@ -169,6 +169,9 @@ func TestAProviderAccountSignsUpWithNoPhone(t *testing.T) {
 	if emails, err := s.Players.Emails(ctx, []string{v.Player.ID}); err != nil || emails[v.Player.ID] != "sara@example.com" {
 		t.Fatalf("the account's email is %v, %v", emails, err)
 	}
+	if found.LastSeenAt == nil || !found.LastSeenAt.Equal(found.CreatedAt) {
+		t.Fatalf("signing up was not a sighting: last seen %v, made %v", found.LastSeenAt, found.CreatedAt)
+	}
 	w := log.Written()
 	if len(w) != 1 || w[0].Action != model.ActionSignedUp || w[0].Detail["provider"] != enum.ProviderGoogle {
 		t.Fatalf("the log holds %+v", w)

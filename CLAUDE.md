@@ -555,3 +555,13 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   team. Tests in `pkg/idtoken`, `biz/identity/providers_test.go`,
   `biz/signup_test.go`; the routes read against an api on the new code on
   :8097 over a throwaway database.
+- Last login and last seen in the console's players (2026-12-01, the user's
+  ask), to `docs/CONSOLE.md`: `SessionStore.LastSignIns` (each player's
+  newest session, a revoked one included) behind `last_signed_in_at` on
+  `admin-players` and `admin-player` (`Sessions` in the router's Deps and
+  the admin handler), the console's "Last login" and "Last seen" columns
+  ("3h ago", the full time on hover; `ago` in `src/lib/games.js`) and the
+  record's "Last login". `PlayerStore.Create` now stamps `last_seen_at`, so
+  a signup is a sighting (it was empty until the first refresh). Tests
+  `TestLastSignInsAreTheNewestSessions` and the provider signup's; seen in
+  Chrome against an api on the new code on :8097.

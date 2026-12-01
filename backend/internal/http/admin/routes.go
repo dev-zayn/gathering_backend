@@ -24,6 +24,7 @@ type Handler struct {
 	Cookie   authn.Cookie
 	Admins   *identity.AdminStore
 	Players  *identity.PlayerStore
+	Sessions *identity.SessionStore
 	Presence *players.Presence
 
 	// Switch is a player switched off, everything they hold ended with it,

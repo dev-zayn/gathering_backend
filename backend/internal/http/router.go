@@ -59,6 +59,8 @@ type Deps struct {
 	Profiles *players.Profiles
 	Presence *players.Presence
 	Players  *identity.PlayerStore
+	// Sessions is read by the console for a player's last sign-in.
+	Sessions *identity.SessionStore
 
 	// The games: the store and the shelf for a player, the registry for an
 	// admin, the launch and the bridge for a game's own server.
@@ -163,6 +165,7 @@ func Mount(api huma.API, d Deps) {
 		Cookie:    d.AdminCookie,
 		Admins:    d.Admins,
 		Players:   d.Players,
+		Sessions:  d.Sessions,
 		Presence:  d.Presence,
 		Switch:    d.Switch,
 		Dashboard: d.Dashboard,

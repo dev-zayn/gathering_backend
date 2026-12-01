@@ -114,6 +114,32 @@ func (s *SessionStore) ListByPlayer(ctx context.Context, playerID string) ([]mod
 	return out, nil
 }
 
+// LastSignIns is when each player's newest session began, revoked ones
+// included: their last sign-in, for the console (docs/CONSOLE.md). A player
+// with no session is not in the map.
+func (s *SessionStore) LastSignIns(ctx context.Context, playerIDs []string) (map[string]time.Time, error) {
+	out := make(map[string]time.Time, len(playerIDs))
+	if len(playerIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		PlayerID string
+		At       time.Time
+	}
+	err := data.Conn(ctx, s.db).Raw(`
+		SELECT player_id, max(created_at) AS at
+		FROM sessions
+		WHERE player_id IN ?
+		GROUP BY player_id`, playerIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.PlayerID] = r.At
+	}
+	return out, nil
+}
+
 func (s *SessionStore) Create(ctx context.Context, sess *model.Session) error {
 	now := data.Now()
 	sess.CreatedAt, sess.LastSeenAt = now, now

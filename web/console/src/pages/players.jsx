@@ -6,7 +6,7 @@ import { api } from '../api.js'
 import Dialog from '../components/dialog.jsx'
 import { Fact } from '../components/game-bits.jsx'
 import { Code } from '../components/room-bits.jsx'
-import { when } from '../lib/games.js'
+import { ago, when } from '../lib/games.js'
 import { useMe } from '../lib/me.js'
 
 const presenceTone = { online: 'text-good', in_room: 'text-info', offline: 'text-ink-3' }
@@ -46,7 +46,7 @@ export default function Players() {
       </div>
       {flip.isError && <p className="text-bad mt-3 text-sm">{flip.error.message}</p>}
       <div className="card mt-4 overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[940px] text-sm">
           <thead className="text-ink-3 border-line bg-surface-2/60 border-b text-left text-xs">
             <tr>
               <th className="px-4 py-2">Player</th>
@@ -54,6 +54,12 @@ export default function Players() {
               <th className="px-4 py-2">Phone</th>
               <th className="px-4 py-2">Email</th>
               <th className="px-4 py-2">Presence</th>
+              <th className="px-4 py-2" title="Their last sign-in: by a code, Google or Apple, or their signup">
+                Last login
+              </th>
+              <th className="px-4 py-2" title="Their last use of the app, to within the hour">
+                Last seen
+              </th>
               <th className="px-4 py-2">Since</th>
               <th className="px-4 py-2 text-right">State</th>
             </tr>
@@ -61,21 +67,21 @@ export default function Players() {
           <tbody>
             {list.isLoading && (
               <tr>
-                <td className="text-ink-3 px-4 py-6" colSpan={7}>
+                <td className="text-ink-3 px-4 py-6" colSpan={9}>
                   Loading…
                 </td>
               </tr>
             )}
             {list.isError && (
               <tr>
-                <td className="text-bad px-4 py-6" colSpan={7}>
+                <td className="text-bad px-4 py-6" colSpan={9}>
                   {list.error.message}
                 </td>
               </tr>
             )}
             {list.data?.players?.length === 0 && (
               <tr>
-                <td className="text-ink-3 px-4 py-6" colSpan={7}>
+                <td className="text-ink-3 px-4 py-6" colSpan={9}>
                   Nobody matches.
                 </td>
               </tr>
@@ -97,6 +103,8 @@ export default function Players() {
                 <td className={`px-4 py-2 text-xs font-semibold ${presenceTone[p.presence] ?? ''}`}>
                   {presenceLabel[p.presence] ?? p.presence}
                 </td>
+                <Ago at={p.last_signed_in_at} />
+                <Ago at={p.last_seen_at} />
                 <td className="text-ink-2 px-4 py-2 text-xs">{p.created_at?.slice(0, 10)}</td>
                 <td className="px-4 py-2 text-right">
                   <button
@@ -180,6 +188,7 @@ function Record({ id, onClose, flip }) {
             </Fact>
             <Fact label="Email">{r.email}</Fact>
             <Fact label="Signed up">{when(r.created_at)}</Fact>
+            <Fact label="Last login">{r.last_signed_in_at ? when(r.last_signed_in_at) : null}</Fact>
             <Fact label="Last seen">{r.last_seen_at ? when(r.last_seen_at) : null}</Fact>
             <Fact label="ID" mono>
               {r.id}
@@ -276,6 +285,15 @@ function BlockList({ label, empty, rows, busy, canLift, onLift }) {
         </ul>
       )}
     </div>
+  )
+}
+
+// A time in the list: how long ago, the full time on hover, a dash for never.
+function Ago({ at }) {
+  return (
+    <td className="text-ink-2 px-4 py-2 text-xs whitespace-nowrap" title={at ? `${when(at)} UTC` : undefined}>
+      {at ? ago(at) : <span className="text-ink-3">—</span>}
+    </td>
   )
 }
 

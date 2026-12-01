@@ -133,3 +133,44 @@ func TestAnUnknownRefreshTokenIsInvalid(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// LastSignIns is each player's newest session, a signed-out one included, and
+// leaves out a player who never signed in (docs/CONSOLE.md).
+func TestLastSignInsAreTheNewestSessions(t *testing.T) {
+	iss, _, db, _, _ := issuer(t)
+	ctx := context.Background()
+	ali := biztest.SeedPlayer(t, db, "+9647700000011", "Ali")
+	sara := biztest.SeedPlayer(t, db, "+9647700000012", "Sara")
+
+	if _, err := iss.Open(ctx, ali, ""); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	if _, err := iss.Open(ctx, ali, ""); err != nil {
+		t.Fatal(err)
+	}
+	live, err := iss.Sessions.ListByPlayer(ctx, ali.ID)
+	if err != nil || len(live) != 2 {
+		t.Fatalf("ali has %d sessions, %v", len(live), err)
+	}
+	newest := live[0]
+	for _, s := range live[1:] {
+		if s.CreatedAt.After(newest.CreatedAt) {
+			newest = s
+		}
+	}
+	if err := iss.Sessions.Revoke(ctx, newest.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := iss.Sessions.LastSignIns(ctx, []string{ali.ID, sara.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[ali.ID].Equal(newest.CreatedAt) {
+		t.Fatalf("got %v, want ali at %v", got, newest.CreatedAt)
+	}
+	if empty, err := iss.Sessions.LastSignIns(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("no ids got %v, %v", empty, err)
+	}
+}

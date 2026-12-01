@@ -160,6 +160,15 @@ name}, created_at}`, `audience` as it was sent.
   of their identities that has one; left out when there is none (a phone
   player, an Apple player, a Google player not seen since). The console
   shows it in its own column and on the record. Nothing searches by it.
+- A row and a record also carry `last_signed_in_at` (2026-12-01): when their
+  newest session began, which is their last sign-in by a code, Google or
+  Apple, or their signup; null when they have none. Sessions outlive a sign
+  out (revoked, not deleted), so it stays. A session lasts 90 days
+  refreshing, so it can be weeks old for a player who plays daily: the
+  console shows it as "Last login" beside "Last seen" (`last_seen_at`,
+  moved by every sign-in and every refresh, so within the hour of their last
+  use; since 2026-12-01 a signup sets it too, where it was empty until the
+  first refresh).
 
 ### Switching a player off
 
