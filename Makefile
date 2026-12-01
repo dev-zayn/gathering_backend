@@ -69,7 +69,7 @@ brand-check:    ## no borrowed brand identifier anywhere in this repo
 # gathering_games/: xo and tap are served as they are, the arcade's thirteen are
 # projects of their own built into their dist/. The fixtures serve that folder.
 GAMES_DIR := ../gathering_games
-ARCADE := outsider outsider-2 mafia charades most-likely reflex spot-it giant-uno backgammon coup monopoly chess babylon
+ARCADE := outsider outsider-2 mafia charades most-likely reflex spot-it giant-uno backgammon coup monopoly chess golden-hand
 
 games:          ## build the arcade's thirteen games in ../gathering_games, each into its dist/
 	@for g in $(ARCADE); do \
