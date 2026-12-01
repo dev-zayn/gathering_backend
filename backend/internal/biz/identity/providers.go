@@ -16,18 +16,27 @@ import (
 	applog "github.com/jamaa/gathering/backend/internal/pkg/log"
 )
 
-// IDToken checks a provider's id token and answers the person's id there.
-// Defined here so the provider package stays below this one; main adapts the
-// real one with IDTokenFunc. Its errors are read with errors.Is against
-// ErrSSOInvalid and ErrSSOUnavailable; anything else counts as invalid.
+// IDToken checks a provider's id token and answers who it is about. Defined
+// here so the provider package stays below this one; main adapts the real
+// one. Its errors are read with errors.Is against ErrSSOInvalid and
+// ErrSSOUnavailable; anything else counts as invalid.
 type IDToken interface {
-	Subject(ctx context.Context, raw string) (string, error)
+	Account(ctx context.Context, raw string) (ProviderAccount, error)
 }
 
-// IDTokenFunc is a function as an IDToken, for main and for tests.
-type IDTokenFunc func(ctx context.Context, raw string) (string, error)
+// ProviderAccount is the person a provider's token is about: their id there,
+// and the email it gave ("" when none), kept for the console (docs/SSO.md).
+type ProviderAccount struct {
+	Subject string
+	Email   string
+}
 
-func (f IDTokenFunc) Subject(ctx context.Context, raw string) (string, error) { return f(ctx, raw) }
+// IDTokenFunc is a function as an IDToken, for tests.
+type IDTokenFunc func(ctx context.Context, raw string) (ProviderAccount, error)
+
+func (f IDTokenFunc) Account(ctx context.Context, raw string) (ProviderAccount, error) {
+	return f(ctx, raw)
+}
 
 type ProviderSignIn struct {
 	// Providers holds the ones this deployment has client ids for. One that
@@ -54,7 +63,8 @@ func (p *ProviderSignIn) Do(ctx context.Context, provider enum.Provider, raw str
 		return nil, errNotSupported
 	}
 
-	subject, err := check.Subject(ctx, raw)
+	account, err := check.Account(ctx, raw)
+	subject := account.Subject
 	switch {
 	case stderrors.Is(err, ErrSSOUnavailable):
 		// Nothing can be checked, so nobody is let in: fail closed.
@@ -71,8 +81,9 @@ func (p *ProviderSignIn) Do(ctx context.Context, provider enum.Provider, raw str
 		return nil, errors.Internal(err)
 	}
 
+	email := clip(model.NormalizeEmail(account.Email), model.MaxEmail)
 	if player == nil {
-		t, err := p.Minter.MintProviderSignup(string(provider), subject, p.SignupTTL)
+		t, err := p.Minter.MintProviderSignup(string(provider), subject, email, p.SignupTTL)
 		if err != nil {
 			return nil, err
 		}
@@ -95,6 +106,12 @@ func (p *ProviderSignIn) Do(ctx context.Context, provider enum.Provider, raw str
 	// A sighting, not a failure: a sign-in that could not be stamped still is one.
 	if err := p.Players.Touch(ctx, player.ID); err != nil {
 		applog.From(ctx).Error("last seen not written", "player", player.ID, "err", err)
+	}
+	// The address the provider gives now; none given keeps the one we have.
+	if email != "" {
+		if err := p.Players.SetIdentityEmail(ctx, provider, subject, email); err != nil {
+			applog.From(ctx).Error("identity email not written", "player", player.ID, "err", err)
+		}
 	}
 	p.record(ctx, player.ID, model.ActionSignedIn, map[string]any{"provider": provider})
 	return out, nil

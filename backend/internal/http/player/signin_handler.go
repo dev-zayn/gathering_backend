@@ -202,6 +202,7 @@ func (h *Handler) signup(ctx context.Context, in *signupRequest) (*signupRespons
 		Phone:           claims.Phone,
 		Provider:        enum.Provider(claims.Provider),
 		ProviderSubject: claims.ProviderSubject,
+		ProviderEmail:   claims.ProviderEmail,
 		Nickname:        in.Body.Nickname,
 		Avatar:          in.Body.Avatar,
 		Language:        in.Body.Language,

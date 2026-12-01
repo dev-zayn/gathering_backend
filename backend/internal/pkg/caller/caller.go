@@ -33,6 +33,7 @@ type Session struct {
 	// when Google or Apple vouched for the person.
 	Provider        string `json:"idp,omitempty"`
 	ProviderSubject string `json:"idp_sub,omitempty"`
+	ProviderEmail   string `json:"idp_email,omitempty"`
 
 	// Room, Role and Seat are a room ticket's: which room, what the player is
 	// there (host, player, spectator) and where they sit.

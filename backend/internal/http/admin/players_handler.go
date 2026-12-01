@@ -26,6 +26,7 @@ type playerRowJSON struct {
 	Nickname  string  `json:"nickname"`
 	Handle    string  `json:"handle"`
 	Phone     string  `json:"phone,omitempty"`
+	Email     string  `json:"email,omitempty" doc:"The address their Google or Apple sign-in gave (docs/SSO.md); left out when there is none."`
 	Avatar    string  `json:"avatar"`
 	Language  string  `json:"language"`
 	Disabled  bool    `json:"disabled"`
@@ -47,6 +48,7 @@ type playerDetailJSON struct {
 	Nickname  string          `json:"nickname"`
 	Handle    string          `json:"handle"`
 	Phone     string          `json:"phone,omitempty"`
+	Email     string          `json:"email,omitempty" doc:"The address their Google or Apple sign-in gave (docs/SSO.md); left out when there is none."`
 	Avatar    string          `json:"avatar"`
 	Bio       string          `json:"bio" doc:"What they wrote about themselves: other players read it on their card, so a report may be about it."`
 	Language  string          `json:"language"`
@@ -87,7 +89,7 @@ func (h *Handler) registerPlayers(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-players", Method: http.MethodGet, Path: "/v1/admin/players",
 		Summary:     "Players",
-		Description: "By the start of a handle, or the newest without one; switched-off players included. Presence is read from Redis as the list is built.",
+		Description: "By the start of a handle, or the newest without one; switched-off players included. Presence is read from Redis as the list is built; the email from the players' identities.",
 		Tags:        []string{"admin"}, Metadata: admin,
 	}, h.players)
 
@@ -127,9 +129,10 @@ func (h *Handler) registerPlayers(api huma.API) {
 	}, h.enable)
 }
 
-func (h *Handler) row(ctx context.Context, p *model.Player) playerRowJSON {
+// row is one player as the list draws them; email is theirs from Emails.
+func (h *Handler) row(ctx context.Context, p *model.Player, email string) playerRowJSON {
 	out := playerRowJSON{
-		ID: p.ID, Nickname: p.Nickname, Handle: p.Handle, Avatar: p.AvatarKey,
+		ID: p.ID, Nickname: p.Nickname, Handle: p.Handle, Email: email, Avatar: p.AvatarKey,
 		Language: string(p.Language), Disabled: p.Disabled, Presence: "offline",
 		LastSeen: stamp(p.LastSeenAt),
 	}
@@ -152,10 +155,18 @@ func (h *Handler) players(ctx context.Context, in *playersRequest) (*playersResp
 	if err != nil {
 		return nil, errors.Internal(err)
 	}
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	emails, err := h.Players.Emails(ctx, ids)
+	if err != nil {
+		return nil, errors.Internal(err)
+	}
 	out := &playersResponse{}
 	out.Body.Players = make([]playerRowJSON, 0, len(rows))
 	for i := range rows {
-		out.Body.Players = append(out.Body.Players, h.row(ctx, &rows[i]))
+		out.Body.Players = append(out.Body.Players, h.row(ctx, &rows[i], emails[rows[i].ID]))
 	}
 	return out, nil
 }
@@ -172,9 +183,14 @@ func (h *Handler) player(ctx context.Context, in *playerPath) (*playerResponse, 
 	if err != nil {
 		return nil, err
 	}
-	row := h.row(ctx, p)
+	emails, err := h.Players.Emails(ctx, []string{p.ID})
+	if err != nil {
+		return nil, errors.Internal(err)
+	}
+	row := h.row(ctx, p, emails[p.ID])
 	out := &playerResponse{Body: playerDetailJSON{
-		ID: row.ID, Nickname: row.Nickname, Handle: row.Handle, Phone: row.Phone, Avatar: row.Avatar, Bio: p.Bio,
+		ID: row.ID, Nickname: row.Nickname, Handle: row.Handle, Phone: row.Phone, Email: row.Email,
+		Avatar: row.Avatar, Bio: p.Bio,
 		Language: row.Language, Disabled: row.Disabled, Presence: row.Presence, CreatedAt: row.CreatedAt,
 		LastSeen: row.LastSeen, Friends: tally.Friends, Rounds: tally.Rounds,
 	}}

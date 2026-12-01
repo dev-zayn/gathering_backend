@@ -27,6 +27,8 @@ type SignupRequest struct {
 	Phone           string
 	Provider        enum.Provider
 	ProviderSubject string
+	// ProviderEmail is what the provider gave, kept on the pair (docs/SSO.md).
+	ProviderEmail string
 
 	Nickname string
 	// Avatar is a bundled avatar's id, or the key the handler stored an upload
@@ -96,7 +98,7 @@ func (s *Signup) Do(ctx context.Context, in SignupRequest) (*identity.Verified, 
 		if existing != nil {
 			return nil, identity.ErrIdentityTaken
 		}
-		account = &model.Identity{Provider: in.Provider, Subject: in.ProviderSubject}
+		account = &model.Identity{Provider: in.Provider, Subject: in.ProviderSubject, Email: in.ProviderEmail}
 	default:
 		// Only a signup token reaches here, and every one we mint carries one
 		// of the two.

@@ -45,6 +45,40 @@ func (s *PlayerStore) AddIdentity(ctx context.Context, in *model.Identity) error
 	return data.Conn(ctx, s.db).Create(in).Error
 }
 
+// SetIdentityEmail keeps the address a provider's latest token gave for the
+// pair (docs/SSO.md). Writing the same one again changes nothing.
+func (s *PlayerStore) SetIdentityEmail(ctx context.Context, provider enum.Provider, subject, email string) error {
+	return data.Conn(ctx, s.db).Model(&model.Identity{}).
+		Where("provider = ? AND subject = ? AND email <> ?", string(provider), subject, email).
+		Update("email", email).Error
+}
+
+// Emails is each player's email for the console (docs/CONSOLE.md): from the
+// newest of their identities that has one. A player with none is not in the
+// map.
+func (s *PlayerStore) Emails(ctx context.Context, playerIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(playerIDs))
+	if len(playerIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		PlayerID string
+		Email    string
+	}
+	err := data.Conn(ctx, s.db).Raw(`
+		SELECT DISTINCT ON (player_id) player_id, email
+		FROM identities
+		WHERE player_id IN ? AND email <> ''
+		ORDER BY player_id, created_at DESC`, playerIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.PlayerID] = r.Email
+	}
+	return out, nil
+}
+
 // ByHandle is case-blind: the column is lowercase, and what a person typed
 // need not be.
 func (s *PlayerStore) ByHandle(ctx context.Context, handle string) (*model.Player, error) {

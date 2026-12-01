@@ -1,8 +1,8 @@
 // Package idtoken checks the id tokens Google and Apple sign for a player on a
 // phone (docs/SSO.md): the signature against the provider's published keys,
-// the issuer, the audience and the times, then the person's id there. Nothing
-// else in the token is read. pkg/sso is the console's, which reads roles;
-// this one reads only who.
+// the issuer, the audience and the times, then the person's id there and the
+// email the token gives, if any. Nothing else in the token is read. pkg/sso
+// is the console's, which reads roles; this one reads only who.
 //
 // Bridging to biz works as pkg/sso's does: biz/identity has two sentinels of
 // its own, and main wraps this package's errors in them.
@@ -10,6 +10,7 @@ package idtoken
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -114,11 +115,18 @@ func (v *Verifier) discover() (*oidc.IDTokenVerifier, error) {
 	return v.checker, nil
 }
 
-// Subject checks the token and answers the person's id at the provider.
-func (v *Verifier) Subject(ctx context.Context, raw string) (string, error) {
+// Account is who a good token is about: their id at the provider, and the
+// email it gave, empty when it gave none or said it is not verified.
+type Account struct {
+	Subject string
+	Email   string
+}
+
+// Account checks the token and answers who it is about.
+func (v *Verifier) Account(ctx context.Context, raw string) (Account, error) {
 	checker, err := v.discover()
 	if err != nil {
-		return "", err
+		return Account{}, err
 	}
 
 	tok, err := checker.Verify(ctx, raw)
@@ -126,18 +134,35 @@ func (v *Verifier) Subject(ctx context.Context, raw string) (string, error) {
 		// go-oidc flattens the chain under its signature check, so keys out of
 		// reach can be told from a bad signature only by its words.
 		if strings.Contains(err.Error(), "fetching keys") {
-			return "", fmt.Errorf("%w: keys of %s: %v", ErrUnavailable, v.issuer, err)
+			return Account{}, fmt.Errorf("%w: keys of %s: %v", ErrUnavailable, v.issuer, err)
 		}
-		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
+		return Account{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 
 	if !slices.ContainsFunc(tok.Audience, func(aud string) bool { return slices.Contains(v.audiences, aud) }) {
-		return "", fmt.Errorf("%w: audience %v is none of ours", ErrInvalid, tok.Audience)
+		return Account{}, fmt.Errorf("%w: audience %v is none of ours", ErrInvalid, tok.Audience)
 	}
 	if tok.Subject == "" {
-		return "", fmt.Errorf("%w: no sub", ErrInvalid)
+		return Account{}, fmt.Errorf("%w: no sub", ErrInvalid)
 	}
-	return tok.Subject, nil
+	return Account{Subject: tok.Subject, Email: email(tok)}, nil
+}
+
+// email is the token's address, or "" when it has none, it cannot be read,
+// or the provider says it is not verified. Google writes email_verified as a
+// boolean; Apple has written it as the string "true" or "false".
+func email(tok *oidc.IDToken) string {
+	var c struct {
+		Email    string          `json:"email"`
+		Verified json.RawMessage `json:"email_verified"`
+	}
+	if err := tok.Claims(&c); err != nil {
+		return ""
+	}
+	if strings.Trim(string(c.Verified), `"`) == "false" {
+		return ""
+	}
+	return strings.TrimSpace(c.Email)
 }
 
 // Classify says which of the two sentinels err carries, for the adapter in

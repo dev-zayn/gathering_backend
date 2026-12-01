@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,16 +19,18 @@ import (
 	"github.com/jamaa/gathering/backend/internal/pkg/token"
 )
 
-// google stands in for Google: the token is the subject, "bad" is a token it
-// does not stand behind, and "down" is Google out of reach.
-var google = IDTokenFunc(func(_ context.Context, raw string) (string, error) {
+// google stands in for Google: the token is the subject, or "subject|email"
+// for one that gives an address; "bad" is a token it does not stand behind,
+// and "down" is Google out of reach.
+var google = IDTokenFunc(func(_ context.Context, raw string) (ProviderAccount, error) {
 	switch raw {
 	case "bad":
-		return "", fmt.Errorf("%w: signature", ErrSSOInvalid)
+		return ProviderAccount{}, fmt.Errorf("%w: signature", ErrSSOInvalid)
 	case "down":
-		return "", fmt.Errorf("%w: keys", ErrSSOUnavailable)
+		return ProviderAccount{}, fmt.Errorf("%w: keys", ErrSSOUnavailable)
 	}
-	return raw, nil
+	sub, email, _ := strings.Cut(raw, "|")
+	return ProviderAccount{Subject: sub, Email: email}, nil
 })
 
 // providerSignIn is ProviderSignIn as main wires it with Google alone: the
@@ -121,6 +124,79 @@ func TestAKnownAccountGetsASession(t *testing.T) {
 	other, err := s.Do(ctx, enum.ProviderApple, "g-1")
 	if err != nil || other.Scope != caller.ScopeSignup {
 		t.Fatalf("apple's g-1 got %+v, %v", other, err)
+	}
+}
+
+// The email a token gives (docs/SSO.md): on a new account's ticket, written
+// on a known account's sign-in when it changed, and kept when a token gives
+// none.
+func TestTheProvidersEmailIsKept(t *testing.T) {
+	s, db, _, signer := providerSignIn(t)
+	ctx := context.Background()
+	players := NewPlayerStore(db)
+
+	out, err := s.Do(ctx, enum.ProviderGoogle, "g-new| Sara@Example.COM ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := signer.Parse(out.AccessToken)
+	if err != nil || claims.ProviderSubject != "g-new" || claims.ProviderEmail != "sara@example.com" {
+		t.Fatalf("the ticket reads as %+v, %v", claims, err)
+	}
+
+	p := seedAccount(t, db, "g-1", "Sara")
+	emails := func() string {
+		t.Helper()
+		got, err := players.Emails(ctx, []string{p.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got[p.ID]
+	}
+	if got := emails(); got != "" {
+		t.Fatalf("a seeded account has %q", got)
+	}
+	for _, step := range []struct{ token, want string }{
+		{"g-1|sara@example.com", "sara@example.com"},
+		{"g-1|sara.ali@example.com", "sara.ali@example.com"},
+		{"g-1", "sara.ali@example.com"},
+	} {
+		if _, err := s.Do(ctx, enum.ProviderGoogle, step.token); err != nil {
+			t.Fatal(err)
+		}
+		if got := emails(); got != step.want {
+			t.Fatalf("after %q the email is %q, want %q", step.token, got, step.want)
+		}
+	}
+}
+
+// Emails answers each player's newest identity that has an address, and
+// leaves out a player with none.
+func TestEmailsAreTheNewestIdentitysOwn(t *testing.T) {
+	db := biztest.DB(t)
+	ctx := context.Background()
+	players := NewPlayerStore(db)
+	both := biztest.SeedPlayer(t, db, "", "Both")
+	none := biztest.SeedPlayer(t, db, "", "None")
+	for _, id := range []model.Identity{
+		{Provider: enum.ProviderApple, Subject: "a-1", PlayerID: both.ID, Email: "old@example.com"},
+		{Provider: enum.ProviderGoogle, Subject: "g-1", PlayerID: both.ID, Email: "new@example.com"},
+		{Provider: enum.ProviderGoogle, Subject: "g-2", PlayerID: none.ID},
+	} {
+		if err := players.AddIdentity(ctx, &id); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Millisecond) // created_at orders them
+	}
+	got, err := players.Emails(ctx, []string{both.ID, none.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[both.ID] != "new@example.com" {
+		t.Fatalf("got %v", got)
+	}
+	if empty, err := players.Emails(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("no ids got %v, %v", empty, err)
 	}
 }
 

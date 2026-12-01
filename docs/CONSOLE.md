@@ -155,6 +155,11 @@ name}, created_at}`, `audience` as it was sent.
   players are in both, since the console is where they are switched back
   on (2026-10-25; it was the players' search, which answers nobody for an
   empty box and hides the switched off).
+- A row in the list and a player's record carry `email` (2026-12-01): the
+  address their Google or Apple sign-in gave (docs/SSO.md), from the newest
+  of their identities that has one; left out when there is none (a phone
+  player, an Apple player, a Google player not seen since). The console
+  shows it in its own column and on the record. Nothing searches by it.
 
 ### Switching a player off
 

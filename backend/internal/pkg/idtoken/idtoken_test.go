@@ -28,9 +28,45 @@ func verifier(t *testing.T, p *ssotest.Provider, audiences ...string) *Verifier 
 
 func TestAGoodTokenAnswersItsSubject(t *testing.T) {
 	p := ssotest.New(t)
-	sub, err := verifier(t, p).Subject(t.Context(), p.Mint(p.Claims()))
-	if err != nil || sub != "user-1" {
-		t.Fatalf("got %q, %v; want user-1", sub, err)
+	acc, err := verifier(t, p).Account(t.Context(), p.Mint(p.Claims()))
+	if err != nil || acc.Subject != "user-1" || acc.Email != "sara@jamaa.example" {
+		t.Fatalf("got %+v, %v; want user-1 and sara@jamaa.example", acc, err)
+	}
+}
+
+// The email is read as given unless the provider says it is not verified,
+// as Google's boolean or Apple's string; a token without one answers none.
+func TestTheEmailIsReadUnlessUnverified(t *testing.T) {
+	p := ssotest.New(t)
+	v := verifier(t, p)
+	tests := []struct {
+		name     string
+		email    any
+		verified any
+		want     string
+	}{
+		{"no flag", " sara@jamaa.example ", nil, "sara@jamaa.example"},
+		{"google's true", "sara@jamaa.example", true, "sara@jamaa.example"},
+		{"apple's true", "sara@jamaa.example", "true", "sara@jamaa.example"},
+		{"google's false", "sara@jamaa.example", false, ""},
+		{"apple's false", "sara@jamaa.example", "false", ""},
+		{"no email", nil, true, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := p.Claims()
+			delete(c, "email")
+			if tc.email != nil {
+				c["email"] = tc.email
+			}
+			if tc.verified != nil {
+				c["email_verified"] = tc.verified
+			}
+			acc, err := v.Account(t.Context(), p.Mint(c))
+			if err != nil || acc.Subject != "user-1" || acc.Email != tc.want {
+				t.Fatalf("got %+v, %v; want %q", acc, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -59,7 +95,7 @@ func TestEveryBadTokenIsInvalid(t *testing.T) {
 	v := verifier(t, p)
 	for name, raw := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := v.Subject(t.Context(), raw)
+			_, err := v.Account(t.Context(), raw)
 			if invalid, unavailable := Classify(err); !invalid || unavailable {
 				t.Fatalf("got %v, want invalid", err)
 			}
@@ -71,7 +107,7 @@ func TestEveryBadTokenIsInvalid(t *testing.T) {
 // audience alone is refused.
 func TestTheAudienceIsOneOfOurs(t *testing.T) {
 	p := ssotest.New(t)
-	_, err := verifier(t, p, "web-client").Subject(t.Context(), p.Mint(p.Claims()))
+	_, err := verifier(t, p, "web-client").Account(t.Context(), p.Mint(p.Claims()))
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("got %v, want invalid", err)
 	}
@@ -86,18 +122,18 @@ func TestAProviderDownIsUnavailableThenAskedAgain(t *testing.T) {
 	v.now = func() time.Time { return now }
 
 	p.Down(true)
-	if _, err := v.Subject(t.Context(), p.Mint(p.Claims())); !errors.Is(err, ErrUnavailable) {
+	if _, err := v.Account(t.Context(), p.Mint(p.Claims())); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("down: got %v, want unavailable", err)
 	}
 
 	p.Down(false)
-	if _, err := v.Subject(t.Context(), p.Mint(p.Claims())); !errors.Is(err, ErrUnavailable) {
+	if _, err := v.Account(t.Context(), p.Mint(p.Claims())); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("within retryAfter: got %v, want unavailable", err)
 	}
 
 	now = now.Add(retryAfter)
-	if sub, err := v.Subject(t.Context(), p.Mint(p.Claims())); err != nil || sub != "user-1" {
-		t.Fatalf("back up: got %q, %v", sub, err)
+	if acc, err := v.Account(t.Context(), p.Mint(p.Claims())); err != nil || acc.Subject != "user-1" {
+		t.Fatalf("back up: got %+v, %v", acc, err)
 	}
 }
 

@@ -49,11 +49,13 @@ const DeletedNickname = "لاعب محذوف"
 func (p *Player) CanSignIn() bool { return !p.Disabled }
 
 // Identity is a sign-in through a provider (docs/SSO.md): the provider's own
-// id for the person, and the player it opens.
+// id for the person, and the player it opens. Email is what the provider's
+// last token said, for the console's eyes only; empty when it said nothing.
 type Identity struct {
 	Provider  enum.Provider `gorm:"primaryKey"`
 	Subject   string        `gorm:"primaryKey"`
 	PlayerID  string
+	Email     string
 	CreatedAt time.Time
 }
 

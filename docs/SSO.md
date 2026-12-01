@@ -25,9 +25,25 @@ handed the phone:
   `APPLE_CLIENT_IDS` (the app's bundle id), issuer `https://appleid.apple.com`.
 
 The token is checked against the provider's published keys: signature,
-issuer, audience, expiry, and a `sub`. Nothing else in it is read or kept:
-not the name, not the address. The player is the pair (provider, `sub`), in
-`identities`.
+issuer, audience, expiry, and a `sub`. The player is the pair (provider,
+`sub`), in `identities`.
+
+Besides who, one thing is read and kept (2026-12-01, the user's ask, so the
+console's players show it): the token's `email`, trimmed and lower-cased,
+cut to 254, on the pair's `identities` row (`email`, migration 00019). Left
+out when the token says `email_verified: false` (a boolean, or Apple's
+string `"false"`). It is only shown in the console (docs/CONSOLE.md): never to
+another player, never to a game, never used to sign in or to match
+accounts. Google's tokens carry it; Apple's carry none, since the app asks
+Apple for no scopes. The name is still not read.
+
+- A new pair: the signup token carries it (`idp_email`), and signup writes
+  it with the pair.
+- A known pair: each sign-in writes the token's address when it carries one
+  and it differs from the kept one; a token without one leaves the kept one
+  as it is. A failed write is logged and does not fail the sign-in.
+- A player who signed up before 2026-12-01 has none until their next sign-in
+  through the provider (a refreshed session reads no token).
 
 The answer is the one `auth-otp-verify` gives:
 
@@ -70,6 +86,7 @@ cached; a provider out of reach locks out its own players, nobody else.
 
 ## Deleting
 
-Deleting a player deletes their identities (`ON DELETE CASCADE`). An Apple
+Deleting a player deletes their identities (`ON DELETE CASCADE`), and the
+email with them. An Apple
 player's deletion should also revoke the app's Apple token; there is no
 token to revoke today, since the app never asks Apple for one.

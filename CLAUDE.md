@@ -539,3 +539,19 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   deletion's; the e2e `TestScores` (the sweep's studio declares a board),
   run against an api on the new code on :8097 over a throwaway database.
   The docs site's Manifest and Bridge pages ("Scores"). Not deployed.
+- A player's email in the console (2026-12-01, the user's ask: "the players
+  table show the mail"), to `docs/SSO.md` and `docs/CONSOLE.md` (written
+  first): migration `00019_identity_email.sql` (`identities.email`),
+  `idtoken.Verifier.Account` reading the token's `email` (none when
+  `email_verified` is false, boolean or Apple's string), `identity.IDToken`
+  answering a `ProviderAccount`, the signup ticket's `idp_email` written with
+  the pair at signup, a known pair's email rewritten at each sign-in that
+  gives a different one (`PlayerStore.SetIdentityEmail`), and
+  `PlayerStore.Emails` (the newest identity with one) behind `email` on
+  `admin-players` and `admin-player`; the console's Email column and record
+  line. Google's tokens carry it; Apple's none (the app asks no scopes).
+  Players from before have none until their next Google sign-in. The privacy
+  page (Arabic and English) now says the email is kept and seen only by the
+  team. Tests in `pkg/idtoken`, `biz/identity/providers_test.go`,
+  `biz/signup_test.go`; the routes read against an api on the new code on
+  :8097 over a throwaway database.

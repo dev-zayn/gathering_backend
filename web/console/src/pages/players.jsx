@@ -46,12 +46,13 @@ export default function Players() {
       </div>
       {flip.isError && <p className="text-bad mt-3 text-sm">{flip.error.message}</p>}
       <div className="card mt-4 overflow-x-auto">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="text-ink-3 border-line bg-surface-2/60 border-b text-left text-xs">
             <tr>
               <th className="px-4 py-2">Player</th>
               <th className="px-4 py-2">Handle</th>
               <th className="px-4 py-2">Phone</th>
+              <th className="px-4 py-2">Email</th>
               <th className="px-4 py-2">Presence</th>
               <th className="px-4 py-2">Since</th>
               <th className="px-4 py-2 text-right">State</th>
@@ -60,21 +61,21 @@ export default function Players() {
           <tbody>
             {list.isLoading && (
               <tr>
-                <td className="text-ink-3 px-4 py-6" colSpan={6}>
+                <td className="text-ink-3 px-4 py-6" colSpan={7}>
                   Loading…
                 </td>
               </tr>
             )}
             {list.isError && (
               <tr>
-                <td className="text-bad px-4 py-6" colSpan={6}>
+                <td className="text-bad px-4 py-6" colSpan={7}>
                   {list.error.message}
                 </td>
               </tr>
             )}
             {list.data?.players?.length === 0 && (
               <tr>
-                <td className="text-ink-3 px-4 py-6" colSpan={6}>
+                <td className="text-ink-3 px-4 py-6" colSpan={7}>
                   Nobody matches.
                 </td>
               </tr>
@@ -89,6 +90,9 @@ export default function Players() {
                 <td className="px-4 py-2 font-mono text-xs">@{p.handle}</td>
                 <td className="px-4 py-2 font-mono text-xs" dir="ltr">
                   {p.phone || '—'}
+                </td>
+                <td className="max-w-[16rem] truncate px-4 py-2 text-xs" dir="ltr" title={p.email || undefined}>
+                  {p.email || <span className="text-ink-3">—</span>}
                 </td>
                 <td className={`px-4 py-2 text-xs font-semibold ${presenceTone[p.presence] ?? ''}`}>
                   {presenceLabel[p.presence] ?? p.presence}
@@ -174,6 +178,7 @@ function Record({ id, onClose, flip }) {
             <Fact label="Phone" mono>
               {r.phone}
             </Fact>
+            <Fact label="Email">{r.email}</Fact>
             <Fact label="Signed up">{when(r.created_at)}</Fact>
             <Fact label="Last seen">{r.last_seen_at ? when(r.last_seen_at) : null}</Fact>
             <Fact label="ID" mono>

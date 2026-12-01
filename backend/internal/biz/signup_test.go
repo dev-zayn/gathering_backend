@@ -153,7 +153,7 @@ func TestAPhoneSignsUpOnce(t *testing.T) {
 func TestAProviderAccountSignsUpWithNoPhone(t *testing.T) {
 	s, db, log := signup(t)
 	ctx := context.Background()
-	in := SignupRequest{Provider: enum.ProviderGoogle, ProviderSubject: "g-1", Nickname: "Sara"}
+	in := SignupRequest{Provider: enum.ProviderGoogle, ProviderSubject: "g-1", ProviderEmail: "sara@example.com", Nickname: "Sara"}
 
 	v, err := s.Do(ctx, in)
 	if err != nil {
@@ -165,6 +165,9 @@ func TestAProviderAccountSignsUpWithNoPhone(t *testing.T) {
 	found, err := s.Players.ByIdentity(ctx, enum.ProviderGoogle, "g-1")
 	if err != nil || found == nil || found.ID != v.Player.ID {
 		t.Fatalf("the account opens %+v, %v", found, err)
+	}
+	if emails, err := s.Players.Emails(ctx, []string{v.Player.ID}); err != nil || emails[v.Player.ID] != "sara@example.com" {
+		t.Fatalf("the account's email is %v, %v", emails, err)
 	}
 	w := log.Written()
 	if len(w) != 1 || w[0].Action != model.ActionSignedUp || w[0].Detail["provider"] != enum.ProviderGoogle {

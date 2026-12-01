@@ -114,6 +114,7 @@ func (i *Identities) Of(ctx context.Context, authorization string) (Answer, erro
 		Phone:           claims.Phone,
 		Provider:        claims.Provider,
 		ProviderSubject: claims.ProviderSubject,
+		ProviderEmail:   claims.ProviderEmail,
 		Room:            claims.Room,
 		Role:            claims.Role,
 		Seat:            seat,

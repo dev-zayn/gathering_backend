@@ -34,8 +34,10 @@ type Claims struct {
 
 	// Provider and ProviderSubject are a signup token's instead of the phone
 	// when Google or Apple vouched for the person: who, and their id there.
+	// ProviderEmail is the address the provider gave, if any (docs/SSO.md).
 	Provider        string `json:"idp,omitempty"`
 	ProviderSubject string `json:"idp_sub,omitempty"`
+	ProviderEmail   string `json:"idp_email,omitempty"`
 
 	// Room, Role, Seat and Round are a room ticket's: which room, what the
 	// player is there (host, player, spectator), where they sit, and the

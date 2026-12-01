@@ -605,15 +605,15 @@ func (b ssoBridge) Verify(ctx context.Context, raw string) (*identity.Person, er
 // errors wrapped in that package's sentinels.
 type idTokenBridge struct{ v *idtoken.Verifier }
 
-func (b idTokenBridge) Subject(ctx context.Context, raw string) (string, error) {
-	sub, err := b.v.Subject(ctx, raw)
+func (b idTokenBridge) Account(ctx context.Context, raw string) (identity.ProviderAccount, error) {
+	acc, err := b.v.Account(ctx, raw)
 	if err != nil {
 		if _, unavailable := idtoken.Classify(err); unavailable {
-			return "", fmt.Errorf("%w: %v", identity.ErrSSOUnavailable, err)
+			return identity.ProviderAccount{}, fmt.Errorf("%w: %v", identity.ErrSSOUnavailable, err)
 		}
-		return "", fmt.Errorf("%w: %v", identity.ErrSSOInvalid, err)
+		return identity.ProviderAccount{}, fmt.Errorf("%w: %v", identity.ErrSSOInvalid, err)
 	}
-	return sub, nil
+	return identity.ProviderAccount{Subject: acc.Subject, Email: acc.Email}, nil
 }
 
 // unavailableSSO is a deployment with no provider: every sign-in through one
