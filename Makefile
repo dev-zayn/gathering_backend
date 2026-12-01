@@ -66,12 +66,12 @@ brand-check:    ## no borrowed brand identifier anywhere in this repo
 	@scripts/brand-check.sh
 
 # The fixtures # The games live outside this repo, one folder each in the workspace's
-# gathering_games/: xo and tap are served as they are, the arcade's thirteen are
+# gathering_games/: xo and tap are served as they are, the arcade's fourteen are
 # projects of their own built into their dist/. The fixtures serve that folder.
 GAMES_DIR := ../gathering_games
-ARCADE := outsider outsider-2 mafia charades most-likely reflex spot-it giant-uno backgammon coup monopoly chess golden-hand
+ARCADE := outsider outsider-2 mafia charades most-likely reflex spot-it giant-uno backgammon coup monopoly chess golden-hand fleet
 
-games:          ## build the arcade's thirteen games in ../gathering_games, each into its dist/
+games:          ## build the arcade's fourteen games in ../gathering_games, each into its dist/
 	@for g in $(ARCADE); do \
 	  (cd $(GAMES_DIR)/$$g && bun install --frozen-lockfile && bun run build) || exit 1; \
 	  echo "games: $$g → $(GAMES_DIR)/$$g/dist"; \
