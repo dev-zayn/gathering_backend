@@ -53,28 +53,34 @@ func (s *PlayerStore) SetIdentityEmail(ctx context.Context, provider enum.Provid
 		Update("email", email).Error
 }
 
-// Emails is each player's email for the console (docs/CONSOLE.md): from the
-// newest of their identities that has one. A player with none is not in the
-// map.
-func (s *PlayerStore) Emails(ctx context.Context, playerIDs []string) (map[string]string, error) {
-	out := make(map[string]string, len(playerIDs))
+// Linked is what a player's identities say, for the console
+// (docs/CONSOLE.md): the providers they sign in with, in the order they were
+// linked, and the email from the newest identity that has one.
+type Linked struct {
+	Providers []enum.Provider
+	Email     string
+}
+
+// Linked reads every listed player's identities at once. A player with none
+// is not in the map.
+func (s *PlayerStore) Linked(ctx context.Context, playerIDs []string) (map[string]Linked, error) {
+	out := make(map[string]Linked, len(playerIDs))
 	if len(playerIDs) == 0 {
 		return out, nil
 	}
-	var rows []struct {
-		PlayerID string
-		Email    string
-	}
-	err := data.Conn(ctx, s.db).Raw(`
-		SELECT DISTINCT ON (player_id) player_id, email
-		FROM identities
-		WHERE player_id IN ? AND email <> ''
-		ORDER BY player_id, created_at DESC`, playerIDs).Scan(&rows).Error
+	var rows []model.Identity
+	err := data.Conn(ctx, s.db).Where("player_id IN ?", playerIDs).
+		Order("player_id").Order("created_at").Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.PlayerID] = r.Email
+		l := out[r.PlayerID]
+		l.Providers = append(l.Providers, r.Provider)
+		if r.Email != "" {
+			l.Email = r.Email // oldest first, so the newest one wins
+		}
+		out[r.PlayerID] = l
 	}
 	return out, nil
 }

@@ -166,8 +166,8 @@ func TestAProviderAccountSignsUpWithNoPhone(t *testing.T) {
 	if err != nil || found == nil || found.ID != v.Player.ID {
 		t.Fatalf("the account opens %+v, %v", found, err)
 	}
-	if emails, err := s.Players.Emails(ctx, []string{v.Player.ID}); err != nil || emails[v.Player.ID] != "sara@example.com" {
-		t.Fatalf("the account's email is %v, %v", emails, err)
+	if linked, err := s.Players.Linked(ctx, []string{v.Player.ID}); err != nil || linked[v.Player.ID].Email != "sara@example.com" {
+		t.Fatalf("the account's identities read %v, %v", linked, err)
 	}
 	if found.LastSeenAt == nil || !found.LastSeenAt.Equal(found.CreatedAt) {
 		t.Fatalf("signing up was not a sighting: last seen %v, made %v", found.LastSeenAt, found.CreatedAt)

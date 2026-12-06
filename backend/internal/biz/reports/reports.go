@@ -150,8 +150,18 @@ type consoleRow struct {
 	Against          int
 }
 
+// ConsoleQuery is the console's filters: a status (open by default), one
+// player's reports, a page.
+type ConsoleQuery struct {
+	Status string
+	Player string
+	Cursor string
+	Limit  int
+}
+
 // List is the console's: newest first, the open ones unless asked otherwise.
-func (s *Service) List(ctx context.Context, status, cursor string, limit int) (*ConsoleReports, error) {
+func (s *Service) List(ctx context.Context, q ConsoleQuery) (*ConsoleReports, error) {
+	status, cursor, limit := q.Status, q.Cursor, q.Limit
 	bad := map[string]string{}
 	where, args := "", []any{}
 	switch status {
@@ -163,6 +173,12 @@ func (s *Service) List(ctx context.Context, status, cursor string, limit int) (*
 		where = "TRUE"
 	default:
 		bad["status"] = "unknown"
+	}
+	if len(q.Player) > 24 {
+		bad["player"] = "too_long"
+	} else if q.Player != "" {
+		where += " AND r.player_id = ?"
+		args = append(args, q.Player)
 	}
 	if limit < 1 || limit > consoleLimit {
 		bad["limit"] = "1_to_100"
@@ -227,6 +243,31 @@ func (s *Service) List(ctx context.Context, status, cursor string, limit int) (*
 			item.ResolvedAt = &at
 		}
 		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+
+// OpenAgainst is how many open reports name each of the players, for the
+// console's players (docs/CONSOLE.md). A player with none is not in the map.
+func (s *Service) OpenAgainst(ctx context.Context, playerIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(playerIDs))
+	if len(playerIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		PlayerID string
+		Open     int
+	}
+	err := data.Conn(ctx, s.DB).Raw(`
+		SELECT player_id, count(*) AS open
+		FROM reports
+		WHERE player_id IN ? AND status = 'open'
+		GROUP BY player_id`, playerIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, errors.Internal(err)
+	}
+	for _, r := range rows {
+		out[r.PlayerID] = r.Open
 	}
 	return out, nil
 }

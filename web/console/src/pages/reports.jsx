@@ -28,14 +28,19 @@ export default function Reports() {
   const [params, setParams] = useSearchParams()
   const asked = params.get('status')
   const status = STATUSES.includes(asked) ? asked : 'open'
+  // A player's "open reports" on Players lead here with their id.
+  const player = params.get('player') ?? ''
   const [cursors, setCursors] = useState([''])
   const cursor = cursors[cursors.length - 1]
   const [confirming, setConfirming] = useState(null)
   const [note, setNote] = useState(null)
 
   const list = useQuery({
-    queryKey: ['reports', status, cursor],
-    queryFn: () => api.get(`/v1/admin/reports?status=${status}&limit=50&cursor=${encodeURIComponent(cursor)}`),
+    queryKey: ['reports', status, player, cursor],
+    queryFn: () =>
+      api.get(
+        `/v1/admin/reports?status=${status}&player=${encodeURIComponent(player)}&limit=50&cursor=${encodeURIComponent(cursor)}`
+      ),
     refetchInterval: 30_000,
   })
   const resolve = useMutation({
@@ -50,8 +55,8 @@ export default function Reports() {
     },
   })
 
-  function filter(next) {
-    setParams(next === 'open' ? {} : { status: next })
+  function filter(next, who = player) {
+    setParams({ ...(next === 'open' ? {} : { status: next }), ...(who ? { player: who } : {}) })
     setCursors([''])
   }
 
@@ -74,6 +79,25 @@ export default function Reports() {
             {statusLabel[s]}
           </button>
         ))}
+        {player && (
+          <span className="text-ink-2 ms-2 text-sm">
+            Only about{' '}
+            {rows[0] ? (
+              <>
+                <span className="font-semibold">{rows[0].player.nickname}</span>{' '}
+                <span className="font-mono text-xs" dir="ltr">
+                  @{rows[0].player.handle}
+                </span>
+              </>
+            ) : (
+              'one player'
+            )}{' '}
+            ·{' '}
+            <button type="button" className="hover:text-ink underline" onClick={() => filter(status, '')}>
+              everyone's
+            </button>
+          </span>
+        )}
       </div>
 
       {note && <p className={`mt-3 text-sm ${note.tone === 'bad' ? 'text-bad' : 'text-good'}`}>{note.text}</p>}

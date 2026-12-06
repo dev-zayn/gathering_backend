@@ -147,11 +147,11 @@ func TestTheProvidersEmailIsKept(t *testing.T) {
 	p := seedAccount(t, db, "g-1", "Sara")
 	emails := func() string {
 		t.Helper()
-		got, err := players.Emails(ctx, []string{p.ID})
+		got, err := players.Linked(ctx, []string{p.ID})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return got[p.ID]
+		return got[p.ID].Email
 	}
 	if got := emails(); got != "" {
 		t.Fatalf("a seeded account has %q", got)
@@ -170,14 +170,15 @@ func TestTheProvidersEmailIsKept(t *testing.T) {
 	}
 }
 
-// Emails answers each player's newest identity that has an address, and
-// leaves out a player with none.
-func TestEmailsAreTheNewestIdentitysOwn(t *testing.T) {
+// Linked answers each player's providers in the order they were linked and
+// the newest identity's address, and leaves out a player with no identity.
+func TestLinkedIsEachPlayersIdentities(t *testing.T) {
 	db := biztest.DB(t)
 	ctx := context.Background()
 	players := NewPlayerStore(db)
 	both := biztest.SeedPlayer(t, db, "", "Both")
 	none := biztest.SeedPlayer(t, db, "", "None")
+	phone := biztest.SeedPlayer(t, db, "+9647700000099", "Phone")
 	for _, id := range []model.Identity{
 		{Provider: enum.ProviderApple, Subject: "a-1", PlayerID: both.ID, Email: "old@example.com"},
 		{Provider: enum.ProviderGoogle, Subject: "g-1", PlayerID: both.ID, Email: "new@example.com"},
@@ -188,14 +189,21 @@ func TestEmailsAreTheNewestIdentitysOwn(t *testing.T) {
 		}
 		time.Sleep(2 * time.Millisecond) // created_at orders them
 	}
-	got, err := players.Emails(ctx, []string{both.ID, none.ID})
+	got, err := players.Linked(ctx, []string{both.ID, none.ID, phone.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[both.ID] != "new@example.com" {
+	if len(got) != 2 {
 		t.Fatalf("got %v", got)
 	}
-	if empty, err := players.Emails(ctx, nil); err != nil || len(empty) != 0 {
+	if b := got[both.ID]; b.Email != "new@example.com" ||
+		fmt.Sprint(b.Providers) != "[apple google]" {
+		t.Fatalf("both is %+v", b)
+	}
+	if n := got[none.ID]; n.Email != "" || fmt.Sprint(n.Providers) != "[google]" {
+		t.Fatalf("none is %+v", n)
+	}
+	if empty, err := players.Linked(ctx, nil); err != nil || len(empty) != 0 {
 		t.Fatalf("no ids got %v, %v", empty, err)
 	}
 }

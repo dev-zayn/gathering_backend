@@ -565,6 +565,19 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   a signup is a sighting (it was empty until the first refresh). Tests
   `TestLastSignInsAreTheNewestSessions` and the provider signup's; seen in
   Chrome against an api on the new code on :8097.
+- How a player signs in and their open reports in the console's players
+  (2026-12-02, the user's ask), to `docs/CONSOLE.md` and `docs/REPORTS.md`:
+  `signs_in_with` (`phone`, then each provider in the order linked) and
+  `open_reports` on `admin-players` and `admin-player`, from
+  `PlayerStore.Linked` (the identities' providers and email in one read; it
+  replaces `Emails`) and `reports.Service.OpenAgainst`; `admin-reports`
+  takes `player` (`reports.ConsoleQuery`; `player: too_long`). The console's
+  tags beside a name (Phone, Google, Apple), the red "N open" column and the
+  record's "Open reports" tile both leading to `/reports?player=<id>`, which
+  the Reports page reads ("Only about … · everyone's"), and the record's
+  "Signs in with". Tests `TestOnePlayersReports`,
+  `TestLinkedIsEachPlayersIdentities`; seen in Chrome against an api on the
+  new code on :8097.
 - Changing a room's game (2026-12-06, the user's ask "add change the room's
   game functionality to the app"), to `docs/ROOMS.md` "Changing the game"
   (written first: a room plays one game at a time): `room-game` (`POST

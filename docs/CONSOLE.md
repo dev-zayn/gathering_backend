@@ -169,6 +169,13 @@ name}, created_at}`, `audience` as it was sent.
   moved by every sign-in and every refresh, so within the hour of their last
   use; since 2026-12-01 a signup sets it too, where it was empty until the
   first refresh).
+- A row and a record also carry (2026-12-02) `signs_in_with`, how the player
+  gets in: `phone` when they have a number, then each provider they have
+  an identity with (`google`, `apple`) in the order they were linked; empty
+  for a deleted account. And `open_reports`, how many open reports name them
+  (docs/REPORTS.md). The console shows the first as a tag beside the name and
+  the second as a red count in its own column, which, like the record's,
+  leads to the Reports page filtered to them (`/reports?player=<id>`).
 
 ### Switching a player off
 

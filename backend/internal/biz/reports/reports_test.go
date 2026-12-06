@@ -33,7 +33,7 @@ func refused(t *testing.T, err error, status int, code string) map[string]string
 
 func list(t *testing.T, s *Service, status string) *ConsoleReports {
 	t.Helper()
-	page, err := s.List(context.Background(), status, "", 50)
+	page, err := s.List(context.Background(), ConsoleQuery{Status: status, Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestFilingAndReading(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	page, err := s.List(ctx, "", "", 50)
+	page, err := s.List(ctx, ConsoleQuery{Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestTheListPages(t *testing.T) {
 	seen := map[string]bool{}
 	cursor := ""
 	for page := 0; page < 3; page++ {
-		got, err := s.List(ctx, "all", cursor, 2)
+		got, err := s.List(ctx, ConsoleQuery{Status: "all", Cursor: cursor, Limit: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -192,16 +192,73 @@ func TestTheListPages(t *testing.T) {
 		status, cursor string
 		limit          int
 		field, problem string
+		player         string
 	}{
-		{"x", "", 50, "status", "unknown"},
-		{"", "", 0, "limit", "1_to_100"},
-		{"", "", 101, "limit", "1_to_100"},
-		{"", "%%%", 50, "cursor", "invalid"},
+		{"x", "", 50, "status", "unknown", ""},
+		{"", "", 0, "limit", "1_to_100", ""},
+		{"", "", 101, "limit", "1_to_100", ""},
+		{"", "%%%", 50, "cursor", "invalid", ""},
+		{"", "", 50, "player", "too_long", "ply_0123456789abcdefghijk"},
 	} {
-		_, err := s.List(ctx, tc.status, tc.cursor, tc.limit)
+		_, err := s.List(ctx, ConsoleQuery{Status: tc.status, Player: tc.player, Cursor: tc.cursor, Limit: tc.limit})
 		fields := refused(t, err, http.StatusUnprocessableEntity, "invalid_fields")
 		if fields[tc.field] != tc.problem {
 			t.Fatalf("%+v got %v", tc, fields)
 		}
+	}
+}
+
+// One player's reports (docs/REPORTS.md): only the ones naming them, in every
+// status asked for, while open still counts the whole platform; and the
+// players list's counts, open only.
+func TestOnePlayersReports(t *testing.T) {
+	s, db, _ := service(t)
+	ctx := context.Background()
+	ali := biztest.SeedPlayer(t, db, "+9647700000001", "Ali")
+	sara := biztest.SeedPlayer(t, db, "+9647700000002", "Sara")
+	omar := biztest.SeedPlayer(t, db, "+9647700000003", "Omar")
+	nour := biztest.SeedPlayer(t, db, "+9647700000004", "Nour")
+	for _, r := range []struct{ by, about string }{
+		{sara.ID, ali.ID}, {omar.ID, ali.ID}, {ali.ID, sara.ID},
+	} {
+		if err := s.File(ctx, r.by, r.about, "other", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin := biztest.SeedAdmin(t, db, "sso-1", "Admin")
+	aboutAli := list(t, s, "")
+	for _, r := range aboutAli.Items {
+		if r.Reporter.ID == omar.ID {
+			if err := s.Resolve(ctx, admin.ID, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	open, err := s.List(ctx, ConsoleQuery{Player: ali.ID, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(open.Items) != 1 || open.Items[0].Player.ID != ali.ID || open.Open != 2 {
+		t.Fatalf("ali's open reports: %+v", open)
+	}
+	all, err := s.List(ctx, ConsoleQuery{Status: "all", Player: ali.ID, Limit: 50})
+	if err != nil || len(all.Items) != 2 {
+		t.Fatalf("all of ali's: %+v, %v", all, err)
+	}
+	nobody, err := s.List(ctx, ConsoleQuery{Player: "ply_nobody", Limit: 50})
+	if err != nil || len(nobody.Items) != 0 {
+		t.Fatalf("nobody's: %+v, %v", nobody, err)
+	}
+
+	counts, err := s.OpenAgainst(ctx, []string{ali.ID, sara.ID, nour.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(counts) != 2 || counts[ali.ID] != 1 || counts[sara.ID] != 1 {
+		t.Fatalf("counts %v", counts)
+	}
+	if empty, err := s.OpenAgainst(ctx, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("no ids got %v, %v", empty, err)
 	}
 }

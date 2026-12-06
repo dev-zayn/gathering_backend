@@ -35,15 +35,18 @@ Audit `report.filed` (area `players`): actor the reporter, subject the player,
 
 ### `GET /v1/admin/reports` (operation `admin-reports`, scope `admin`)
 
-`?status=open|resolved|all` (default `open`; `status: unknown`), `limit` 1 to 100
-(default 50; `limit: 1_to_100`), `cursor` (`cursor: invalid`). Newest first:
+`?status=open|resolved|all` (default `open`; `status: unknown`), `player` (a
+player id: only the reports naming them; 2026-12-02, so a player's "open
+reports" in the console lead to theirs alone; an id nobody has is an empty
+list, `player: too_long` past 24), `limit` 1 to 100 (default 50; `limit:
+1_to_100`), `cursor` (`cursor: invalid`). Newest first:
 
 `{ items: [{ id, reason, note, status, created_at, resolved_at, resolved_by,
 reporter: {id, nickname, handle}, player: {id, nickname, handle, avatar,
 disabled}, against }], next_cursor, open }`
 
 `against` is how many open reports name that player; `open` is how many are open
-across the platform, whatever the filters. `resolved_by` is the admin's name.
+across the platform, whatever the filters (the player's too). `resolved_by` is the admin's name.
 
 ### `POST /v1/admin/reports/{report}/resolve` (operation `admin-report-resolve`, role `admin`)
 

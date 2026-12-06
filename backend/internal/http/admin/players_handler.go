@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/jamaa/gathering/backend/internal/biz/friends"
+	"github.com/jamaa/gathering/backend/internal/biz/identity"
 	"github.com/jamaa/gathering/backend/internal/data/model"
 	"github.com/jamaa/gathering/backend/internal/http/authn"
 	"github.com/jamaa/gathering/backend/internal/pkg/caller"
@@ -23,18 +24,20 @@ type playersRequest struct {
 }
 
 type playerRowJSON struct {
-	ID        string  `json:"id"`
-	Nickname  string  `json:"nickname"`
-	Handle    string  `json:"handle"`
-	Phone     string  `json:"phone,omitempty"`
-	Email     string  `json:"email,omitempty" doc:"The address their Google or Apple sign-in gave (docs/SSO.md); left out when there is none."`
-	Avatar    string  `json:"avatar"`
-	Language  string  `json:"language"`
-	Disabled  bool    `json:"disabled"`
-	Presence  string  `json:"presence" enum:"online,in_room,offline"`
-	CreatedAt *string `json:"created_at"`
-	LastSeen  *string `json:"last_seen_at" doc:"Their last sign-in or session refresh: within the hour of their last use."`
-	LastLogin *string `json:"last_signed_in_at" doc:"When their newest session began: their last sign-in, or their signup. Null when they have none."`
+	ID        string   `json:"id"`
+	Nickname  string   `json:"nickname"`
+	Handle    string   `json:"handle"`
+	Phone     string   `json:"phone,omitempty"`
+	Email     string   `json:"email,omitempty" doc:"The address their Google or Apple sign-in gave (docs/SSO.md); left out when there is none."`
+	SignsIn   []string `json:"signs_in_with" enum:"phone,google,apple" doc:"How they sign in: phone when they have a number, then each provider in the order linked; empty for a deleted account."`
+	Reports   int      `json:"open_reports" doc:"Open reports naming them (docs/REPORTS.md)."`
+	Avatar    string   `json:"avatar"`
+	Language  string   `json:"language"`
+	Disabled  bool     `json:"disabled"`
+	Presence  string   `json:"presence" enum:"online,in_room,offline"`
+	CreatedAt *string  `json:"created_at"`
+	LastSeen  *string  `json:"last_seen_at" doc:"Their last sign-in or session refresh: within the hour of their last use."`
+	LastLogin *string  `json:"last_signed_in_at" doc:"When their newest session began: their last sign-in, or their signup. Null when they have none."`
 }
 
 type playersResponse struct {
@@ -51,6 +54,8 @@ type playerDetailJSON struct {
 	Handle    string          `json:"handle"`
 	Phone     string          `json:"phone,omitempty"`
 	Email     string          `json:"email,omitempty" doc:"The address their Google or Apple sign-in gave (docs/SSO.md); left out when there is none."`
+	SignsIn   []string        `json:"signs_in_with" enum:"phone,google,apple" doc:"How they sign in: phone when they have a number, then each provider in the order linked; empty for a deleted account."`
+	Reports   int             `json:"open_reports" doc:"Open reports naming them (docs/REPORTS.md)."`
 	Avatar    string          `json:"avatar"`
 	Bio       string          `json:"bio" doc:"What they wrote about themselves: other players read it on their card, so a report may be about it."`
 	Language  string          `json:"language"`
@@ -92,7 +97,7 @@ func (h *Handler) registerPlayers(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-players", Method: http.MethodGet, Path: "/v1/admin/players",
 		Summary:     "Players",
-		Description: "By the start of a handle, or the newest without one; switched-off players included. Presence is read from Redis as the list is built; the email from the players' identities, the last sign-in from their sessions.",
+		Description: "By the start of a handle, or the newest without one; switched-off players included. Presence is read from Redis as the list is built; the email and the ways in from the players' identities, the last sign-in from their sessions, the open reports naming them.",
 		Tags:        []string{"admin"}, Metadata: admin,
 	}, h.players)
 
@@ -133,14 +138,16 @@ func (h *Handler) registerPlayers(api huma.API) {
 }
 
 // facts are what the list and the record read beside the players' rows:
-// their emails and their last sign-ins, one query each for the whole page.
+// their identities, their last sign-ins and their open reports, one query
+// each for the whole page.
 type facts struct {
-	emails map[string]string
-	logins map[string]time.Time
+	linked  map[string]identity.Linked
+	logins  map[string]time.Time
+	reports map[string]int
 }
 
 func (h *Handler) facts(ctx context.Context, ids []string) (facts, error) {
-	emails, err := h.Players.Emails(ctx, ids)
+	linked, err := h.Players.Linked(ctx, ids)
 	if err != nil {
 		return facts{}, errors.Internal(err)
 	}
@@ -148,15 +155,27 @@ func (h *Handler) facts(ctx context.Context, ids []string) (facts, error) {
 	if err != nil {
 		return facts{}, errors.Internal(err)
 	}
-	return facts{emails: emails, logins: logins}, nil
+	open, err := h.Reports.OpenAgainst(ctx, ids)
+	if err != nil {
+		return facts{}, err
+	}
+	return facts{linked: linked, logins: logins, reports: open}, nil
 }
 
 // row is one player as the list draws them, with their facts.
 func (h *Handler) row(ctx context.Context, p *model.Player, f facts) playerRowJSON {
+	linked := f.linked[p.ID]
 	out := playerRowJSON{
-		ID: p.ID, Nickname: p.Nickname, Handle: p.Handle, Email: f.emails[p.ID], Avatar: p.AvatarKey,
+		ID: p.ID, Nickname: p.Nickname, Handle: p.Handle, Email: linked.Email, Avatar: p.AvatarKey,
+		SignsIn: []string{}, Reports: f.reports[p.ID],
 		Language: string(p.Language), Disabled: p.Disabled, Presence: "offline",
 		LastSeen: stamp(p.LastSeenAt),
+	}
+	if p.Phone != nil {
+		out.SignsIn = append(out.SignsIn, "phone")
+	}
+	for _, provider := range linked.Providers {
+		out.SignsIn = append(out.SignsIn, string(provider))
 	}
 	if at, ok := f.logins[p.ID]; ok {
 		out.LastLogin = stamp(&at)
@@ -215,7 +234,7 @@ func (h *Handler) player(ctx context.Context, in *playerPath) (*playerResponse, 
 	row := h.row(ctx, p, f)
 	out := &playerResponse{Body: playerDetailJSON{
 		ID: row.ID, Nickname: row.Nickname, Handle: row.Handle, Phone: row.Phone, Email: row.Email,
-		Avatar: row.Avatar, Bio: p.Bio,
+		SignsIn: row.SignsIn, Reports: row.Reports, Avatar: row.Avatar, Bio: p.Bio,
 		Language: row.Language, Disabled: row.Disabled, Presence: row.Presence, CreatedAt: row.CreatedAt,
 		LastSeen: row.LastSeen, LastLogin: row.LastLogin, Friends: tally.Friends, Rounds: tally.Rounds,
 	}}

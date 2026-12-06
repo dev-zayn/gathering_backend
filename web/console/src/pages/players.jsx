@@ -11,6 +11,7 @@ import { useMe } from '../lib/me.js'
 
 const presenceTone = { online: 'text-good', in_room: 'text-info', offline: 'text-ink-3' }
 const presenceLabel = { online: 'online', in_room: 'in a room', offline: 'offline' }
+const wayLabel = { phone: 'Phone', google: 'Google', apple: 'Apple' }
 
 // Players: find by handle, open one's record (friends, rounds played, the
 // room they are in, their blocks both ways), switch one off or on.
@@ -46,7 +47,7 @@ export default function Players() {
       </div>
       {flip.isError && <p className="text-bad mt-3 text-sm">{flip.error.message}</p>}
       <div className="card mt-4 overflow-x-auto">
-        <table className="w-full min-w-[940px] text-sm">
+        <table className="w-full min-w-[1040px] text-sm">
           <thead className="text-ink-3 border-line bg-surface-2/60 border-b text-left text-xs">
             <tr>
               <th className="px-4 py-2">Player</th>
@@ -61,27 +62,28 @@ export default function Players() {
                 Last seen
               </th>
               <th className="px-4 py-2">Since</th>
+              <th className="px-4 py-2">Reports</th>
               <th className="px-4 py-2 text-right">State</th>
             </tr>
           </thead>
           <tbody>
             {list.isLoading && (
               <tr>
-                <td className="text-ink-3 px-4 py-6" colSpan={9}>
+                <td className="text-ink-3 px-4 py-6" colSpan={10}>
                   Loading…
                 </td>
               </tr>
             )}
             {list.isError && (
               <tr>
-                <td className="text-bad px-4 py-6" colSpan={9}>
+                <td className="text-bad px-4 py-6" colSpan={10}>
                   {list.error.message}
                 </td>
               </tr>
             )}
             {list.data?.players?.length === 0 && (
               <tr>
-                <td className="text-ink-3 px-4 py-6" colSpan={9}>
+                <td className="text-ink-3 px-4 py-6" colSpan={10}>
                   Nobody matches.
                 </td>
               </tr>
@@ -89,9 +91,12 @@ export default function Players() {
             {list.data?.players?.map((p) => (
               <tr key={p.id} className="border-line border-b last:border-0">
                 <td className="px-4 py-2 font-semibold">
-                  <button type="button" className="hover:underline" onClick={() => setOpen(p.id)}>
-                    {p.nickname}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" className="hover:underline" onClick={() => setOpen(p.id)}>
+                      {p.nickname}
+                    </button>
+                    <Ways ways={p.signs_in_with} />
+                  </div>
                 </td>
                 <td className="px-4 py-2 font-mono text-xs">@{p.handle}</td>
                 <td className="px-4 py-2 font-mono text-xs" dir="ltr">
@@ -106,6 +111,9 @@ export default function Players() {
                 <Ago at={p.last_signed_in_at} />
                 <Ago at={p.last_seen_at} />
                 <td className="text-ink-2 px-4 py-2 text-xs">{p.created_at?.slice(0, 10)}</td>
+                <td className="px-4 py-2 text-xs">
+                  <OpenReports player={p} />
+                </td>
                 <td className="px-4 py-2 text-right">
                   <button
                     type="button"
@@ -163,9 +171,20 @@ function Record({ id, onClose, flip }) {
       {p.isError && <p className="text-bad text-sm">{p.error.message}</p>}
       {r && (
         <div className="grid gap-4">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Friends" value={r.friends} />
             <Stat label="Rounds played" value={r.rounds} />
+            <div className="bg-surface-2 rounded-lg p-3">
+              <div className="label">Open reports</div>
+              <div className={`mt-1 text-xl font-light tabular-nums ${r.open_reports > 0 ? 'text-bad' : ''}`}>
+                {r.open_reports}
+              </div>
+              {r.open_reports > 0 && (
+                <Link to={`/reports?player=${r.id}`} className="text-xs hover:underline" onClick={onClose}>
+                  Read them
+                </Link>
+              )}
+            </div>
             <div className="bg-surface-2 rounded-lg p-3">
               <div className="label">In a room</div>
               <div className="mt-1 text-sm">
@@ -187,6 +206,7 @@ function Record({ id, onClose, flip }) {
               {r.phone}
             </Fact>
             <Fact label="Email">{r.email}</Fact>
+            <Fact label="Signs in with">{r.signs_in_with?.map((w) => wayLabel[w] ?? w).join(', ')}</Fact>
             <Fact label="Signed up">{when(r.created_at)}</Fact>
             <Fact label="Last login">{r.last_signed_in_at ? when(r.last_signed_in_at) : null}</Fact>
             <Fact label="Last seen">{r.last_seen_at ? when(r.last_seen_at) : null}</Fact>
@@ -285,6 +305,29 @@ function BlockList({ label, empty, rows, busy, canLift, onLift }) {
         </ul>
       )}
     </div>
+  )
+}
+
+// How a player gets in, as small tags beside their name: Phone, Google, Apple.
+function Ways({ ways }) {
+  if (!ways?.length) return null
+  return ways.map((w) => (
+    <span key={w} className="border-line text-ink-2 rounded-full border px-1.5 text-[10px] leading-4 font-medium">
+      {wayLabel[w] ?? w}
+    </span>
+  ))
+}
+
+// The open reports naming a player, in red, leading to them on Reports.
+function OpenReports({ player }) {
+  if (!player.open_reports) return <span className="text-ink-3">—</span>
+  return (
+    <Link
+      to={`/reports?player=${player.id}`}
+      className="text-bad border-bad/40 bg-bad/10 rounded-full border px-2 py-0.5 font-semibold whitespace-nowrap hover:underline"
+    >
+      {player.open_reports} open
+    </Link>
   )
 }
 

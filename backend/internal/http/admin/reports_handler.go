@@ -16,6 +16,7 @@ import (
 
 type adminReportsRequest struct {
 	Status string `query:"status" example:"open" doc:"open (the default), resolved, or all (status: unknown)."`
+	Player string `query:"player" example:"ply_7f3k9d2m8q1x4b6n" doc:"Only the reports naming this player (player: too_long past 24)."`
 	Cursor string `query:"cursor" doc:"next_cursor from the page before; leave it out for the first page (cursor: invalid)."`
 	Limit  int    `query:"limit" default:"50" doc:"1 to 100 (limit: 1_to_100)."`
 }
@@ -33,7 +34,8 @@ func (h *Handler) registerReports(api huma.API) {
 		OperationID: "admin-reports", Method: http.MethodGet, Path: "/v1/admin/reports",
 		Summary: "What players reported",
 		Description: "Newest first, a page at a time. against is how many open reports name that " +
-			"player; open is how many are open across the platform, whatever the filters.",
+			"player; open is how many are open across the platform, whatever the filters. player narrows " +
+			"the list to the reports naming one player.",
 		Tags: []string{"admin"}, Metadata: map[string]any{authn.ScopeKey: caller.ScopeAdmin},
 	}, h.reports)
 
@@ -49,7 +51,9 @@ func (h *Handler) registerReports(api huma.API) {
 }
 
 func (h *Handler) reports(ctx context.Context, in *adminReportsRequest) (*adminReportsResponse, error) {
-	out, err := h.Reports.List(ctx, in.Status, in.Cursor, in.Limit)
+	out, err := h.Reports.List(ctx, reports.ConsoleQuery{
+		Status: in.Status, Player: in.Player, Cursor: in.Cursor, Limit: in.Limit,
+	})
 	if err != nil {
 		return nil, err
 	}
