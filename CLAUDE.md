@@ -635,4 +635,8 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   the e2e `TestPrivacy` with `TestFriends`, `TestRooms`, `TestScores`
   against an api on the new code on :8097 over a throwaway database. The
   docs site's Bridge (`requests_closed`) and the app's Sign-in page. The
-  first name only (docs/SSO.md "The name", the app's side). Not deployed.
+  first name only (docs/SSO.md "The name", the app's side). Committed
+  (c88091c) and deployed 2026-12-06: the api and the docs alone from a
+  `git archive` copy, the database dumped first
+  (`/opt/ga3da/backups/gathering-20261206T195001Z-before-privacy.sql.gz`);
+  migration 20 applied, every player on the open defaults.
