@@ -128,7 +128,7 @@ happens behind the player's back: `add` asks them first, in the app's own sheet.
 | Call | Answers |
 | --- | --- |
 | `friends.status(id)` | where the player stands with `id`: `none`, `requested` (the player asked `id`), `incoming` (`id` asked the player), `friends` or `blocked` (the player blocked `id`); rejects `not_found` |
-| `friends.add(id)` | the app asks the player first ("ترسل طلب صداقة لـ …؟"); `requested`, `friends` (`id` had already asked, or they already were), or `cancelled` when the player said no; rejects with the API's code: `blocked`, `not_found`, … |
+| `friends.add(id)` | the app asks the player first ("ترسل طلب صداقة لـ …؟"); `requested`, `friends` (`id` had already asked, or they already were), or `cancelled` when the player said no; rejects with the API's code: `blocked`, `not_found`, `requests_closed` (`id` takes no friend requests from this player: their privacy settings), … |
 | `friends.list()` | `[{ id, nickname, avatarUrl, online, inRoom }]`; rejects `scope_required` unless your manifest's `scopes` has `friends:read` |
 | `friends.invite(id)` | `invited`, into the room your game was opened in; rejects `not_in_room` outside one, else the API's code: `not_friends`, `already_member`, … |
 

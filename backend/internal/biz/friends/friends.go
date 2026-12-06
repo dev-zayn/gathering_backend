@@ -70,6 +70,7 @@ var (
 	errAlreadyFriends  = errors.Conflict("already_friends")
 	errRequestPending  = errors.Conflict("request_pending")
 	errBlocked         = errors.Forbidden("blocked")
+	errRequestsClosed  = errors.Forbidden("requests_closed")
 	errIsYou           = errors.Invalid(map[string]string{"player": "is_you"})
 )
 

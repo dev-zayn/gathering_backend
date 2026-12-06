@@ -81,14 +81,17 @@ A new player signing in with Google or Apple is not asked for a nickname
 (the user's ask: take the name from the provider). The app reads the name
 the provider gives the phone and signs up with it at once:
 
-- Google: the account's display name, from Google Sign-In on the phone.
-- Apple: the full name (given, then family), asked with the scope
-  `fullName`. Apple hands it to the phone, never in the identity token, and
-  only the first time the person signs in to the app with that Apple ID; the
-  person may edit or leave it out in Apple's sheet.
+- Google: the first name, the id token's `given_name` claim (read on the
+  phone, unchecked: the platform checks the token), else the first word of
+  the account's display name.
+- Apple: the given name alone, asked with the scope `fullName`. Apple hands
+  it to the phone, never in the identity token, and only the first time the
+  person signs in to the app with that Apple ID; the person may edit or
+  leave it out in Apple's sheet. The family name is never used.
 
-The name, its spaces collapsed, is the nickname when it is 2 to 20
-characters (signup's own bounds); a longer one keeps its words from the
+Only the first name is used (the user's ask, 2026-12-06). It is the
+nickname, its spaces collapsed, when it is 2 to 20 characters (signup's own
+bounds); a longer given name of several words keeps its words from the
 first while they fit in 20. The avatar is one of the app's twelve, picked
 at random, and the language is the app's. The player changes either later
 from the Me tab.

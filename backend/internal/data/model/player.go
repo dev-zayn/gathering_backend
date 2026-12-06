@@ -27,6 +27,13 @@ type Player struct {
 	AvatarKey string
 	Bio       string
 
+	// The privacy settings (docs/FRIENDS.md): who sees the bio, the games
+	// and the scores on their card; whether friends see them online; who may
+	// ask to be friends. Empty reads as the default (the Privacy methods).
+	PrivacyProfile  enum.ProfileVisibility  `gorm:"default:everyone"`
+	PrivacyPresence enum.PresenceVisibility `gorm:"default:friends"`
+	PrivacyRequests enum.RequestsFrom       `gorm:"default:everyone"`
+
 	Disabled   bool
 	Language   enum.Language
 	LastSeenAt *time.Time
@@ -43,6 +50,30 @@ func (Player) TableName() string { return "players" }
 
 // DeletedNickname is the name a deleted player keeps in the games they played.
 const DeletedNickname = "لاعب محذوف"
+
+// ProfileFor is the profile setting, the default when unset.
+func (p *Player) ProfileFor() enum.ProfileVisibility {
+	if p.PrivacyProfile.Valid() {
+		return p.PrivacyProfile
+	}
+	return enum.ProfileEveryone
+}
+
+// PresenceFor is the presence setting, the default when unset.
+func (p *Player) PresenceFor() enum.PresenceVisibility {
+	if p.PrivacyPresence.Valid() {
+		return p.PrivacyPresence
+	}
+	return enum.PresenceFriends
+}
+
+// RequestsFor is the requests setting, the default when unset.
+func (p *Player) RequestsFor() enum.RequestsFrom {
+	if p.PrivacyRequests.Valid() {
+		return p.PrivacyRequests
+	}
+	return enum.RequestsEveryone
+}
 
 // CanSignIn is false for someone an admin has switched off. They keep their
 // record, their history and their phone; they just cannot get a session.

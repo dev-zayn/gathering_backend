@@ -65,6 +65,7 @@ func (h *Handler) Register(api huma.API) {
 	h.registerSignup(api)
 	h.registerSessions(api)
 	h.registerMe(api)
+	h.registerPrivacy(api)
 	h.registerDevice(api)
 	h.registerPlayers(api)
 	h.registerGames(api)

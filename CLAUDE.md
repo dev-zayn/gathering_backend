@@ -616,3 +616,23 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   the 2026-12-02 entry above (`backend` and `web/console` sent alone from
   the commit, then `build api console` and `up -d --no-deps api console`,
   BUILD_COMMIT 203cc1c; the database dumped first to `/opt/ga3da/backups/`).
+- A player's card and their privacy (2026-12-06, the user's ask: other
+  players' bio, games played and scores, and privacy settings), to
+  `docs/FRIENDS.md` "A player's card and their privacy" (written first):
+  migration `00020_privacy.sql` (`players.privacy_profile` everyone|friends|
+  only_me, `privacy_presence` friends|nobody, `privacy_requests`
+  everyone|friends_of_friends|nobody), `enum` privacy.go, the model's
+  `ProfileFor`/`PresenceFor`/`RequestsFor` (the default for an empty or
+  unknown value), `players.Privacy` with `me-privacy` and `me-privacy-edit`
+  (`GET/PATCH /v1/me/privacy`, `<field>: unknown`; not in the console's
+  edit), the card (`friends.PlayerCard`) gaining `stats`, `games` (six, the
+  store's games only, most played), `scores` (six bests, newest first),
+  `private` and `requests_open` (`biz/friends/profile.go`), the bio and the
+  rest emptied when the profile is kept from the viewer, presence `nobody`
+  reading offline on the card and the friends list, and a request that would
+  be new refused `403 requests_closed` after `already_friends` and
+  `request_pending`. No console change. Tests `biz/friends/privacy_test.go`;
+  the e2e `TestPrivacy` with `TestFriends`, `TestRooms`, `TestScores`
+  against an api on the new code on :8097 over a throwaway database. The
+  docs site's Bridge (`requests_closed`) and the app's Sign-in page. The
+  first name only (docs/SSO.md "The name", the app's side). Not deployed.

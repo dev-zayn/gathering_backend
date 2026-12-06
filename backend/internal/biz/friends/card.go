@@ -16,13 +16,20 @@ import (
 
 // PlayerCard is another player as the caller sees them: the public card,
 // the bio they wrote, where the caller stands with them, the friends they
-// share, and — between friends only — where they are.
+// share, and — between friends only — where they are; then, as their
+// privacy lets the caller see (docs/FRIENDS.md, "A player's card and their
+// privacy"), the games they played and their bests alone.
 type PlayerCard struct {
 	players.Card
-	Bio           string    `json:"bio" doc:"What they wrote about themselves, or empty."`
-	Friendship    string    `json:"friendship" enum:"none,requested,incoming,friends,blocked" doc:"Where the caller stands with them: requested (the caller asked), incoming (they asked), blocked (the caller blocked them)."`
-	MutualFriends int       `json:"mutual_friends" doc:"Accepted friends the two share."`
-	Presence      *Presence `json:"presence" doc:"Between friends only; null for anybody else."`
+	Bio           string      `json:"bio" doc:"What they wrote about themselves, or empty (also when their privacy keeps it from the caller)."`
+	Friendship    string      `json:"friendship" enum:"none,requested,incoming,friends,blocked" doc:"Where the caller stands with them: requested (the caller asked), incoming (they asked), blocked (the caller blocked them)."`
+	MutualFriends int         `json:"mutual_friends" doc:"Accepted friends the two share."`
+	Presence      *Presence   `json:"presence" doc:"Between friends only; null for anybody else. Offline when their privacy hides it."`
+	Stats         *CardStats  `json:"stats" doc:"Every round they have a result in; null when their privacy keeps it from the caller."`
+	Games         []CardGame  `json:"games" doc:"The store's games they played most, at most six; empty when kept from the caller."`
+	Scores        []CardScore `json:"scores" doc:"Their bests in games played alone, newest first, at most six; empty when kept from the caller."`
+	Private       string      `json:"private,omitempty" enum:"friends,only_me" doc:"Left out when the caller sees the bio, stats, games and scores; else the setting that keeps them from the caller."`
+	RequestsOpen  bool        `json:"requests_open" doc:"Whether a new friend request from the caller would be taken by their privacy."`
 }
 
 // Presence is where a friend is: in a room (which, so the app can say so;
@@ -56,11 +63,17 @@ func (s *Service) Card(ctx context.Context, viewerID, ref string) (*PlayerCard, 
 		return nil, err
 	}
 	out := &PlayerCard{
-		Card:       players.NewCard(ctx, s.Files, s.AvatarTTL, p.ID, p.Nickname, p.Handle, p.AvatarKey),
-		Bio:        p.Bio,
-		Friendship: None,
+		Card:         players.NewCard(ctx, s.Files, s.AvatarTTL, p.ID, p.Nickname, p.Handle, p.AvatarKey),
+		Bio:          p.Bio,
+		Friendship:   None,
+		Games:        []CardGame{},
+		Scores:       []CardScore{},
+		RequestsOpen: true,
 	}
 	if p.ID == viewerID {
+		if err := s.fillProfile(ctx, out, p.ID); err != nil {
+			return nil, err
+		}
 		return out, nil
 	}
 
@@ -93,6 +106,18 @@ func (s *Service) Card(ctx context.Context, viewerID, ref string) (*PlayerCard, 
 	if out.Friendship == Friends {
 		st := s.presence(ctx, []string{p.ID})[p.ID]
 		out.Presence = &st
+	}
+	if out.Friendship == None || out.Friendship == Blocked {
+		if out.RequestsOpen, err = requestsOpen(ctx, s.db, viewerID, p); err != nil {
+			return nil, errors.Internal(err)
+		}
+	}
+	if !profileShown(p, viewerID, out.Friendship) {
+		out.Bio, out.Private = "", string(p.ProfileFor())
+		return out, nil
+	}
+	if err := s.fillProfile(ctx, out, p.ID); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -177,7 +202,18 @@ func (s *Service) presence(ctx context.Context, who []string) map[string]Presenc
 	if s.Presence == nil || len(who) == 0 {
 		return out
 	}
-	states, err := s.Presence.Of(ctx, who)
+	// A player whose setting says nobody is offline to every friend; one
+	// whose setting cannot be read is too.
+	hidden, err := presenceHidden(ctx, s.db, who)
+	if err != nil {
+		applog.From(ctx).Warn("presence settings not read", "err", err)
+		return out
+	}
+	shown := slices.DeleteFunc(slices.Clone(who), func(id string) bool { return hidden[id] })
+	if len(shown) == 0 {
+		return out
+	}
+	states, err := s.Presence.Of(ctx, shown)
 	if err != nil {
 		applog.From(ctx).Warn("presence not read", "err", err)
 		return out

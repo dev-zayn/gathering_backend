@@ -19,7 +19,8 @@ func (s *Service) Request(ctx context.Context, callerID, targetID string) (stand
 	if callerID == targetID {
 		return "", false, errIsYou
 	}
-	if _, err := s.target(ctx, targetID); err != nil {
+	target, err := s.target(ctx, targetID)
+	if err != nil {
 		return "", false, err
 	}
 	me, err := s.me(ctx, callerID)
@@ -50,8 +51,17 @@ func (s *Service) Request(ctx context.Context, callerID, targetID string) (stand
 		}
 		switch {
 		case row == nil:
+			// Only a request that would be new meets the target's privacy:
+			// one to somebody who already asked is their own asking.
+			open, err := requestsOpen(ctx, s.db, callerID, target)
+			if err != nil {
+				return err
+			}
+			if !open {
+				return errRequestsClosed
+			}
 			lo, hi := model.Pair(callerID, targetID)
-			err := data.Conn(ctx, s.db).Create(&model.Friendship{
+			err = data.Conn(ctx, s.db).Create(&model.Friendship{
 				PlayerLo: lo, PlayerHi: hi, Status: enum.FriendshipRequested,
 				RequestedBy: callerID, CreatedAt: data.Now(),
 			}).Error

@@ -90,7 +90,7 @@ deleted by the housekeeping job.
 |---|---|---|---|---|
 | `friends` | `GET /v1/friends` | | 200 `{friends: [Friend]}` | |
 | `friend-requests` | `GET /v1/friends/requests` | | 200 `{incoming: [Request], outgoing: [Request]}` | |
-| `friend-request` | `POST /v1/friends/requests` | `{player}` | 201 `{friendship: requested}`, or 200 `{friendship: friends}` when they had already asked | 404 `not_found` (no such player, or they blocked the caller), 422 `invalid_fields` (`player: is_you`), 409 `already_friends` / `request_pending`, 403 `blocked` (the caller blocked them) |
+| `friend-request` | `POST /v1/friends/requests` | `{player}` | 201 `{friendship: requested}`, or 200 `{friendship: friends}` when they had already asked | 404 `not_found` (no such player, or they blocked the caller), 422 `invalid_fields` (`player: is_you`), 409 `already_friends` / `request_pending`, 403 `blocked` (the caller blocked them), 403 `requests_closed` (their privacy, *A player's card and their privacy*) |
 | `friend-request-cancel` | `DELETE /v1/friends/requests/{player}` | | 204 | 404 `request_not_found` |
 | `friend-accept` | `POST /v1/friends/requests/{player}/accept` | | 200 `{friendship: friends}` | 404 `request_not_found` |
 | `friend-decline` | `POST /v1/friends/requests/{player}/decline` | | 204 | 404 `request_not_found` |
@@ -99,6 +99,8 @@ deleted by the housekeeping job.
 | `player-block` / `player-unblock` | `POST` / `DELETE /v1/players/{player}/block` | | 204 | 404 `not_found`, 422 `player: is_you` |
 | `player` (M1, extended) | `GET /v1/players/{ref}` | | 200 Card | 404 `not_found` (also when they blocked the caller and the caller has not blocked them) |
 | `game-leaderboard` | `GET /v1/games/{game}/leaderboard?scope=friends` | | 200 `{game, entries: [Entry]}` | 404 `not_found`, 422 `scope: friends_only` |
+| `me-privacy` | `GET /v1/me/privacy` | | 200 Privacy | |
+| `me-privacy-edit` | `PATCH /v1/me/privacy` | `{profile?, presence?, requests?}` | 200 Privacy | 422 `invalid_fields` (`<field>: unknown`) |
 
 - `{player}` is a player id (`ply_…`). `{ref}` is a handle or an id (a ref
   shaped like an id is read as one first); the card route answers both, so
@@ -107,7 +109,8 @@ deleted by the housekeeping job.
 - `friend-request` refuses in this order: `player: is_you`; `not_found` (no
   such player); `blocked` (the caller blocked them, whatever they did);
   `not_found` (they blocked the caller); `already_friends` /
-  `request_pending`.
+  `request_pending`; then, only for a request that would be new,
+  `requests_closed` (*A player's card and their privacy*).
 - A request to someone who has an outstanding request to the caller accepts
   it: two players who each tap "add" are friends.
 - A request raises a `friend_request` notification for the other player
@@ -138,10 +141,20 @@ deleted by the housekeeping job.
   player's blocks").
 
 ```json
-Card (the M1 card, extended):
+Card (the M1 card, extended; stats, games, scores, private and
+requests_open since 2026-12-06):
 { "id": "ply_…", "nickname": "سارة", "handle": "sara_1203", "avatar": "a07",
   "avatar_url": null, "bio": "", "friendship": "none", "mutual_friends": 2,
-  "presence": null }
+  "presence": null,
+  "stats": { "rounds": 41, "wins": 12, "games": 5 },
+  "games": [ { "game": { "id", "name", "icon" }, "rounds": 18, "wins": 7,
+               "last_played_at": "…" } ],
+  "scores": [ { "game": { "id", "name", "icon" }, "board": "classic",
+                "best": 3120, "plays": 9 } ],
+  "requests_open": true }
+
+Privacy:
+{ "profile": "everyone", "presence": "friends", "requests": "everyone" }
 
 Friend:
 { "player": { "id", "nickname", "handle", "avatar", "avatar_url" },
@@ -236,6 +249,68 @@ game per hour, every call that gets this far counting, a reused key
 included (429 `too_many_requests` with `retry_after`, in seconds). Answers
 201 `{id}`, or 200 `{id}` for a key already used: that notification,
 updated in place as any raise (back to the top, unread).
+
+## A player's card and their privacy (2026-12-06)
+
+The user's ask: a player sees another's bio, the games they played and
+their scores, and every player has privacy settings.
+
+### The card
+
+Another player's card (`player`) carries, besides the M1 card and the M6
+fields:
+
+- `stats`: `{rounds, wins, games}`: every round of a room with a result for
+  them, in any game and at any time (`results`); those they were ranked 1
+  in (ties count); and how many games those rounds were in.
+- `games`: the games they played most, at most six: `{game, rounds, wins,
+  last_played_at}`, by rounds, then the latest round, then the game's id;
+  only games the store lists now (published), so a game gone from the store
+  counts in `stats` and is not listed.
+- `scores`: their bests in games played alone (docs/SCORES.md), at most
+  six, the newest best first: `{game, board, best, plays}`; only published
+  games. A game with several boards may appear once per board.
+- `private`: left out when the caller sees the three above; otherwise the
+  player's `profile` setting that keeps them from the caller, `friends` or
+  `only_me`. Then `bio` is empty, `stats` null, `games` and `scores` empty.
+- `requests_open`: whether a request from the caller would be taken now
+  (their `requests` setting, below); true on the caller's own card and
+  where a request is not new (they asked, already friends, pending).
+
+The nickname, handle, avatar, `friendship`, `mutual_friends` and, between
+friends, `presence` are always shown: a player is found and added by them.
+The caller's own card shows everything, `private` left out.
+
+### The settings
+
+`GET /v1/me/privacy` (`me-privacy`) and `PATCH /v1/me/privacy`
+(`me-privacy-edit`, any of the three; the answer is the whole Privacy),
+scope `session`. A value not listed is 422 `invalid_fields` with
+`<field>: unknown`. Migration 00020 adds them to `players` with their
+defaults, so every player has them from the start.
+
+| Setting | Values (default first) | What it decides |
+|---|---|---|
+| `profile` | `everyone`, `friends`, `only_me` | who sees the bio, `stats`, `games` and `scores` on the player's card: anybody signed in; their accepted friends; nobody else |
+| `presence` | `friends`, `nobody` | whether friends see them online or in a room. `nobody`: every friend reads them `offline` with no room, everywhere presence is read (the friends list and its order, the card, the app's rails, the bridge's `friends.list`) |
+| `requests` | `everyone`, `friends_of_friends`, `nobody` | who may ask to be friends. A request that would be new is refused 403 `requests_closed` when the target says `nobody`, or `friends_of_friends` and the two share no friend. A request to someone who already asked the caller still accepts it: they asked |
+
+A change applies to what is read after it: friendships and requests already
+made stay. Blocking, the friends' leaderboard on a game's page (among
+friends already) and room invites (friends only already) are unchanged.
+
+### The app
+
+- The Me tab's «إعدادات الخصوصية» opens a page with the three settings, each
+  saved when picked.
+- The player card shows the bio, the three numbers, the games played and
+  the bests, or, when `private`, a line saying the player keeps them to
+  their friends or to themselves. With `requests_open` false and no
+  friendship, «أضف» gives way to a line saying they take no requests.
+- A seat in the lobby and a row of a round's results open the player's
+  card (not one's own).
+- `requests_closed` is worded wherever a request is sent, the bridge's
+  `friends.add` rejecting with the code.
 
 ## The bridge (`window.gathering.friends`)
 
