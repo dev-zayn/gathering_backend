@@ -36,6 +36,15 @@ installs that look like one device (emulators copied from one snapshot share
 their device id) otherwise replace each other's registration at start, and
 FCM answers sends to the replaced one `UNREGISTERED`.
 
+On iOS that switch also gates Apple's side: while it is off,
+firebase_messaging never calls `registerForRemoteNotifications` and keeps
+any APNs token from Firebase, so an iPhone registered that way has nothing
+to deliver to and no push ever arrives (builds up to 1.0.1 (11) did this).
+So on iOS the app turns automatic registration **on** when it registers,
+after the grant (`setAutoInitEnabled(true)`), waits for the APNs token
+(`getAPNSToken()`, 10 s at most, else it tries again later), then calls
+`register()`; sign-out turns it off again after `unregister()`.
+
 - `PUT /v1/me/device {token, platform}` (`platform` `ios` or `android`):
   this session's phone and its address (`token`: the FID, or an older
   registration token). One phone per session; the same address sent from
@@ -194,3 +203,11 @@ with an OAuth 2 token from the service account (scope
   again with the app in the background, in the system's list on the
   `inbox` channel. Shown 2026-10-22 through `gathering-supergame`: the
   api logged `push sent` for both.
+- Device, iOS (`gathering_app/scripts/push_ios_e2e.sh`): an iPhone
+  simulator of its own (an Apple silicon Mac's simulator gets a real
+  sandbox APNs token) registers the way the app does
+  (`integration_test/push_apns_test.dart`, provisional permission, which
+  needs no tap), and the script sends to its FID through FCM HTTP v1 with
+  the project's key; the test passes when the phone hears it. Shown
+  2026-12-04 with the APNs fix; the code before it fails there
+  (`register()` errors without an APNs token, so no FID).
