@@ -31,6 +31,10 @@ type Handler struct {
 	// and back on.
 	Switch *biz.Switch
 
+	// Profiles is a player's card as an admin edits it (docs/CONSOLE.md,
+	// "Editing a player").
+	Profiles *players.Profiles
+
 	Dashboard *biz.Dashboard
 	Audit     audit.Reader
 

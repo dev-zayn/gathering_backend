@@ -168,6 +168,7 @@ func Mount(api huma.API, d Deps) {
 		Sessions:  d.Sessions,
 		Presence:  d.Presence,
 		Switch:    d.Switch,
+		Profiles:  d.Profiles,
 		Dashboard: d.Dashboard,
 		Audit:     d.Audit,
 		Registry:  d.Registry,

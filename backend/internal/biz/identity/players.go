@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/jamaa/gathering/backend/internal/data"
 	"github.com/jamaa/gathering/backend/internal/data/enum"
@@ -130,6 +131,36 @@ func (s *PlayerStore) Update(ctx context.Context, p *model.Player) error {
 		"language":          string(p.Language),
 		"updated_at":        p.UpdatedAt,
 	}).Error
+}
+
+// Lock holds a live player's row until the transaction in ctx ends: an
+// admin's edit reads and writes it under the lock (docs/CONSOLE.md, "Editing
+// a player"). A deleted account, like nobody, is nil, nil.
+func (s *PlayerStore) Lock(ctx context.Context, id string) (*model.Player, error) {
+	var out model.Player
+	err := data.Conn(ctx, s.db).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND deleted_at IS NULL", id).Take(&out).Error
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Set writes only the named columns, and updated_at: an admin's edit, which
+// must not write back a column the player changed in the meantime.
+func (s *PlayerStore) Set(ctx context.Context, id string, columns map[string]any) error {
+	if len(columns) == 0 {
+		return nil
+	}
+	set := make(map[string]any, len(columns)+1)
+	for k, v := range columns {
+		set[k] = v
+	}
+	set["updated_at"] = data.Now()
+	return data.Conn(ctx, s.db).Model(&model.Player{}).Where("id = ?", id).Updates(set).Error
 }
 
 // Touch is a sighting: the player used the app just now.

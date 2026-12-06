@@ -276,6 +276,7 @@ func main() {
 	profiles := &players.Profiles{
 		Players:        playerStore,
 		Audit:          playersAudit,
+		Tx:             data.NewTx(pg),
 		HandleCooldown: HandleCooldown,
 	}
 

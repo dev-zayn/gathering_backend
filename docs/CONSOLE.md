@@ -232,6 +232,45 @@ no app any more, is an admin's to lift.
   when a block went. To lift a block made against a player, the console
   calls it with the two the other way round.
 
+### Editing a player
+
+2026-12-06 (the user's ask: change a player's details from the console). A
+name, a handle or a bio another player reported, a language set by mistake:
+an admin changes what the player could change themselves.
+
+- `admin-player-edit`, `PATCH /v1/admin/players/{player}`, role `admin`
+  (`players.Profiles.Moderate`). The body has any of `nickname`, `handle`,
+  `bio`, `avatar` and `language`; a field left out is left alone. The rules
+  are the player's own (`me-update`): a nickname is 2 to 20 characters once
+  trimmed; a handle 3 to 20 of `a–z`, `0–9` and `_`, lowercased first; a bio
+  at most 120 characters once trimmed (empty clears it); a picture is a
+  bundled avatar's id; the language `ar` or `en`.
+- Two differences from the player's own edit. The handle has no cooldown,
+  and `handle_changed_at` is not touched: the player's own allowance is
+  neither spent nor started again. `avatar` may be empty, which is the
+  default picture (a player's own edit cannot set it).
+- 200 with the player's record, as `admin-player` answers it. Refused, in
+  this order: 404 `not_found` for nobody or a deleted account; 422
+  `invalid_fields` with every problem at once (`nickname: 2_to_20`,
+  `handle: letters_digits_underscore_3_to_20`, `bio: too_long`,
+  `avatar: unknown`, `language: unknown`); 409 `handle_taken` when another
+  player has the handle (the unique index decides when two race for it). A
+  switched-off player may be edited; a value that does not change is no
+  change.
+- In one transaction under the player's row lock, writing only the columns
+  that change, and `updated_at`. After the commit, the audit line
+  `player.edited` in area `players` (actor the admin, subject the player,
+  detail `{<field>: {from, to}}` for each field that changed, so the log
+  keeps what an admin took away); nothing written when nothing changed.
+- Nobody is told. The app reads the record again at its next `/v1/me` (every
+  return to the foreground); a card, a friends list, a leaderboard and a
+  room's members read the row, so they show the change at their next read.
+  What a game was already given (a launch's context, a room's frames sent
+  before) stays as it was.
+- The phone and the email are not edited here: the phone is a way in,
+  proven by a code, and the email is what the player's Google sign-in said
+  (docs/SSO.md).
+
 ## Signing in with the console's password
 
 For a team with no identity provider (2026-10-25):
@@ -270,7 +309,9 @@ works at a laptop's width and at a phone's.
 - **Dashboard** and **Players** show the new numbers. A player's record
   shows "Blocked" and "Blocked by" (their counts, then each player with the
   date, a switched-off one marked) and "Unblock" on each row behind a
-  confirmation that names the two players.
+  confirmation that names the two players. Its "Edit" (2026-12-06) turns
+  the record into a form (nickname, @handle, bio, picture, language) that
+  sends only what changed; both keys are disabled without the admin role.
 - **Tournaments** (`/tournaments`, 2026-10-22, docs/TOURNAMENTS.md "The
   console"): every tournament with filters (status, game); "New official
   tournament" (public, no organizer, an optional start time); a row opens

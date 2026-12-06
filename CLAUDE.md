@@ -597,3 +597,19 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   `web/docs` sent alone from the commit, then `build api docs` and `up -d
   --no-deps api docs`, BUILD_COMMIT 4df6f21; the database dumped first to
   `/opt/ga3da/backups/`).
+- Editing a player from the console (2026-12-06, the user's ask "add
+  ability to change user's details from the console"), to `docs/CONSOLE.md`
+  "Editing a player" (written first): `admin-player-edit` (`PATCH
+  /v1/admin/players/{player}`, role admin, answers the record as
+  `admin-player`): nickname, handle, bio, avatar, language by the player's
+  own rules (`players.clean`, now shared with `Profiles.Edit`), but no handle
+  cooldown and `handle_changed_at` untouched, and an empty avatar (the
+  default picture) allowed. `Profiles.Moderate` under the row lock
+  (`PlayerStore.Lock`, `Set` writing only the changed columns; `Profiles.Tx`);
+  refusals 404 not_found (nobody or deleted), 422 invalid_fields, 409
+  handle_taken; audit `player.edited` with each field's `{from, to}`. The
+  phone and email are not editable. The console's record has "Edit"
+  (disabled without the admin role) turning it into the form. No migration.
+  Tests `biz/players/profiles_test.go` (the admin's edit, its refusals, the
+  player's own edit unchanged); seen in Chrome against an api on the new
+  code on :8097 over a throwaway database. Not deployed.

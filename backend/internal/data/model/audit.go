@@ -53,6 +53,10 @@ const (
 	// A player editing their own card: the name, handle, bio or language.
 	ActionProfileEdited = "player.profile_edited"
 
+	// An admin editing a player's card from the console (docs/CONSOLE.md,
+	// "Editing a player"): each changed field's from and to.
+	ActionPlayerEdited = "player.edited"
+
 	// An admin switching a player off, and back on.
 	ActionPlayerDisabled = "player.disabled"
 	ActionPlayerEnabled  = "player.enabled"

@@ -40,6 +40,8 @@ const sentences = {
   // Categories (docs/CATEGORIES.md).
   category_exists: 'A category with that key already exists.',
   category_protected: 'Other stays: it is where a game goes when nothing else fits.',
+  // Editing a player (docs/CONSOLE.md).
+  handle_taken: 'Another player has that handle.',
 }
 
 // A field's problem, said in words. The key is `field:problem` as the API
@@ -96,6 +98,11 @@ const fieldSentences = {
   'max_uses:1_to_1000': 'A code takes 1 to 1000 testers, or no limit.',
   'days:1_to_90': 'A code works 1 to 90 days.',
   'invites:too_many': 'This game has 20 live codes. Stop one first.',
+  'nickname:2_to_20': 'A nickname is 2 to 20 characters.',
+  'handle:letters_digits_underscore_3_to_20': 'A handle is 3 to 20 of a–z, 0–9 and _.',
+  'bio:too_long': 'The bio is at most 120 characters.',
+  'avatar:unknown': 'Pick a picture from the list.',
+  'language:unknown': 'Pick Arabic or English.',
 }
 
 export function fieldSentence(field, problem) {

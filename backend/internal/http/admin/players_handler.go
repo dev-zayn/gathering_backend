@@ -10,6 +10,7 @@ import (
 
 	"github.com/jamaa/gathering/backend/internal/biz/friends"
 	"github.com/jamaa/gathering/backend/internal/biz/identity"
+	"github.com/jamaa/gathering/backend/internal/biz/players"
 	"github.com/jamaa/gathering/backend/internal/data/model"
 	"github.com/jamaa/gathering/backend/internal/http/authn"
 	"github.com/jamaa/gathering/backend/internal/pkg/caller"
@@ -78,6 +79,20 @@ type playerResponse struct {
 	Body playerDetailJSON
 }
 
+// playerEditRequest is what an admin may change about a player
+// (docs/CONSOLE.md, "Editing a player"). The bounds are the rules' own, so a
+// field past them is named by its rule, not by the schema.
+type playerEditRequest struct {
+	Player string `path:"player" maxLength:"24" example:"ply_7f3k9d2m8q1x4b6n"`
+	Body   struct {
+		Nickname *string `json:"nickname,omitempty" maxLength:"200" doc:"2 to 20 characters, trimmed."`
+		Handle   *string `json:"handle,omitempty" maxLength:"200" doc:"3 to 20 of a-z, 0-9 and _, lowercased. No cooldown, and the player's own is not touched."`
+		Bio      *string `json:"bio,omitempty" maxLength:"1000" doc:"At most 120 characters, trimmed; empty clears it."`
+		Avatar   *string `json:"avatar,omitempty" maxLength:"32" doc:"A bundled avatar id, or empty for the default picture."`
+		Language *string `json:"language,omitempty" maxLength:"8" doc:"ar or en."`
+	}
+}
+
 type playerBlockPath struct {
 	Player  string `path:"player" maxLength:"24" example:"ply_7f3k9d2m8q1x4b6n"`
 	Blocked string `path:"blocked" maxLength:"24" example:"ply_2k8d1m4q7x9b3n6f"`
@@ -107,6 +122,15 @@ func (h *Handler) registerPlayers(api huma.API) {
 		Description: "The list's row, with their friends, the rounds they have played and the open room they are in.",
 		Tags:        []string{"admin"}, Metadata: admin,
 	}, h.player)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "admin-player-edit", Method: http.MethodPatch, Path: "/v1/admin/players/{player}",
+		Summary: "Edit a player",
+		Description: "Any of nickname, handle, bio, avatar and language, by the player's own rules but with no handle cooldown; " +
+			"answers the record as admin-player does. 404 not_found for nobody or a deleted account, then 422 invalid_fields " +
+			"with every problem at once, then 409 handle_taken. The audit line player.edited names each field's from and to.",
+		Tags: []string{"admin"}, Metadata: write,
+	}, h.editPlayer)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-player-blocks", Method: http.MethodGet, Path: "/v1/admin/players/{player}/blocks",
@@ -242,6 +266,20 @@ func (h *Handler) player(ctx context.Context, in *playerPath) (*playerResponse, 
 		out.Body.Room = &playerRoomJSON{ID: tally.Room.ID, Code: tally.Room.Code}
 	}
 	return out, nil
+}
+
+func (h *Handler) editPlayer(ctx context.Context, in *playerEditRequest) (*playerResponse, error) {
+	err := h.Profiles.Moderate(ctx, actor(ctx), in.Player, players.Update{
+		Nickname: in.Body.Nickname,
+		Handle:   in.Body.Handle,
+		Bio:      in.Body.Bio,
+		Avatar:   in.Body.Avatar,
+		Language: in.Body.Language,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return h.player(ctx, &playerPath{Player: in.Player})
 }
 
 func (h *Handler) playerBlocks(ctx context.Context, in *playerPath) (*playerBlocksResponse, error) {

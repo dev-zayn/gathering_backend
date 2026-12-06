@@ -2,6 +2,7 @@ package players
 
 import (
 	"context"
+	stderrors "errors"
 	"regexp"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jamaa/gathering/backend/internal/biz/audit"
 	"github.com/jamaa/gathering/backend/internal/biz/identity"
+	"github.com/jamaa/gathering/backend/internal/data"
 	"github.com/jamaa/gathering/backend/internal/data/enum"
 	"github.com/jamaa/gathering/backend/internal/data/model"
 	"github.com/jamaa/gathering/backend/internal/pkg/errors"
@@ -20,13 +22,18 @@ type Profiles struct {
 	Players *identity.PlayerStore
 	Audit   audit.Log
 
+	// Tx holds an admin's edit in one transaction with the player's row
+	// locked (Moderate).
+	Tx *data.Tx
+
 	// HandleCooldown is how long a changed @name is kept before it may change
 	// again: friends search by it, and a name that moves every day is a name
 	// nobody finds.
 	HandleCooldown time.Duration
 }
 
-// Update is what PATCH /v1/me may carry. A nil field is left alone.
+// Update is what PATCH /v1/me, and the console's edit, may carry. A nil
+// field is left alone.
 type Update struct {
 	Nickname *string
 	Handle   *string
@@ -68,49 +75,28 @@ func (p *Profiles) Edit(ctx context.Context, id string, in Update) (*model.Playe
 		return nil, err
 	}
 
-	bad := map[string]string{}
+	f, bad := clean(in, false)
 	changed := map[string]any{}
 	now := time.Now()
 
-	if in.Nickname != nil {
-		n := strings.TrimSpace(*in.Nickname)
-		if c := utf8.RuneCountInString(n); c < MinNickname || c > MaxNickname {
-			bad["nickname"] = "2_to_20"
-		} else {
-			pl.Nickname = n
-			changed["nickname"] = n
-		}
+	if f.nickname != nil {
+		pl.Nickname = *f.nickname
+		changed["nickname"] = *f.nickname
 	}
-	if in.Bio != nil {
-		b := strings.TrimSpace(*in.Bio)
-		if utf8.RuneCountInString(b) > MaxBio {
-			bad["bio"] = "too_long"
-		} else {
-			pl.Bio = b
-		}
+	if f.bio != nil {
+		pl.Bio = *f.bio
 	}
-	if in.Avatar != nil {
-		if !avatarRe.MatchString(*in.Avatar) {
-			bad["avatar"] = "unknown"
-		} else {
-			// A bundled avatar: an id the app ships. Uploaded pictures carry a
-			// key with a slash and are set by the upload, never here.
-			pl.AvatarKey = *in.Avatar
-		}
+	if f.avatar != nil {
+		// A bundled avatar: an id the app ships. Uploaded pictures carry a
+		// key with a slash and are set by the upload, never here.
+		pl.AvatarKey = *f.avatar
 	}
-	if in.Language != nil {
-		l := enum.Language(*in.Language)
-		if !l.Valid() {
-			bad["language"] = "unknown"
-		} else {
-			pl.Language = l
-		}
+	if f.language != nil {
+		pl.Language = enum.Language(*f.language)
 	}
-	if in.Handle != nil {
-		h := strings.ToLower(strings.TrimSpace(*in.Handle))
+	if f.handle != nil {
+		h := *f.handle
 		switch {
-		case !handleRe.MatchString(h):
-			bad["handle"] = "letters_digits_underscore_3_to_20"
 		case h == pl.Handle:
 			// The same name: nothing to do, and no cooldown spent.
 		case pl.HandleChangedAt != nil && now.Sub(*pl.HandleChangedAt) < p.HandleCooldown:
@@ -139,6 +125,123 @@ func (p *Profiles) Edit(ctx context.Context, id string, in Update) (*model.Playe
 		p.record(ctx, pl.ID, model.ActionProfileEdited, pl.ID, changed)
 	}
 	return pl, nil
+}
+
+// Moderate is an admin's edit from the console (docs/CONSOLE.md, "Editing a
+// player"): the player's own rules, but the handle has no cooldown and its
+// clock is not touched, and an empty avatar is the default picture. Under
+// the row lock, only the columns that change are written. The console reads
+// the record afterwards, so nothing is answered.
+func (p *Profiles) Moderate(ctx context.Context, adminID, playerID string, in Update) error {
+	f, bad := clean(in, true)
+	changed := map[string]any{}
+	err := p.Tx.Do(ctx, func(ctx context.Context) error {
+		pl, err := p.Players.Lock(ctx, playerID)
+		if err != nil {
+			return err
+		}
+		if pl == nil {
+			return errors.NotFound("not_found")
+		}
+		if len(bad) > 0 {
+			return errors.Invalid(bad)
+		}
+
+		columns := map[string]any{}
+		note := func(field, column, from string, to *string) {
+			if to == nil || *to == from {
+				return
+			}
+			columns[column] = *to
+			changed[field] = map[string]any{"from": from, "to": *to}
+		}
+		note("nickname", "nickname", pl.Nickname, f.nickname)
+		note("handle", "handle", pl.Handle, f.handle)
+		note("bio", "bio", pl.Bio, f.bio)
+		note("avatar", "avatar_key", pl.AvatarKey, f.avatar)
+		note("language", "language", string(pl.Language), f.language)
+
+		if _, moved := columns["handle"]; moved {
+			taken, err := p.Players.HandleTaken(ctx, *f.handle)
+			if err != nil {
+				return err
+			}
+			if taken {
+				return identity.ErrHandleTaken
+			}
+		}
+		return p.Players.Set(ctx, playerID, columns)
+	})
+	var e *errors.Error
+	switch {
+	case err == nil:
+	case identity.IsHandleConflict(err):
+		// Another player took it between the look and the write.
+		return identity.ErrHandleTaken
+	case stderrors.As(err, &e):
+		return e
+	default:
+		return errors.Internal(err)
+	}
+	if len(changed) > 0 {
+		p.record(ctx, adminID, model.ActionPlayerEdited, playerID, changed)
+	}
+	return nil
+}
+
+// cleaned is an Update as both edits apply it: each given field trimmed or
+// lowercased as it will be kept, nil where it was left out or refused.
+type cleaned struct {
+	nickname, handle, bio, avatar, language *string
+}
+
+// clean checks an Update against the profile's rules, every problem at once.
+// defaultPicture lets an empty avatar through: the console's, not the
+// player's.
+func clean(in Update, defaultPicture bool) (cleaned, map[string]string) {
+	var out cleaned
+	bad := map[string]string{}
+	if in.Nickname != nil {
+		n := strings.TrimSpace(*in.Nickname)
+		if c := utf8.RuneCountInString(n); c < MinNickname || c > MaxNickname {
+			bad["nickname"] = "2_to_20"
+		} else {
+			out.nickname = &n
+		}
+	}
+	if in.Bio != nil {
+		b := strings.TrimSpace(*in.Bio)
+		if utf8.RuneCountInString(b) > MaxBio {
+			bad["bio"] = "too_long"
+		} else {
+			out.bio = &b
+		}
+	}
+	if in.Avatar != nil {
+		a := *in.Avatar
+		if !avatarRe.MatchString(a) && (a != "" || !defaultPicture) {
+			bad["avatar"] = "unknown"
+		} else {
+			out.avatar = &a
+		}
+	}
+	if in.Language != nil {
+		l := *in.Language
+		if !enum.Language(l).Valid() {
+			bad["language"] = "unknown"
+		} else {
+			out.language = &l
+		}
+	}
+	if in.Handle != nil {
+		h := strings.ToLower(strings.TrimSpace(*in.Handle))
+		if !handleRe.MatchString(h) {
+			bad["handle"] = "letters_digits_underscore_3_to_20"
+		} else {
+			out.handle = &h
+		}
+	}
+	return out, bad
 }
 
 // Search finds players by the start of their handle. Three characters at
