@@ -612,4 +612,7 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   (disabled without the admin role) turning it into the form. No migration.
   Tests `biz/players/profiles_test.go` (the admin's edit, its refusals, the
   player's own edit unchanged); seen in Chrome against an api on the new
-  code on :8097 over a throwaway database. Not deployed.
+  code on :8097 over a throwaway database. Live on ga3da.fun 2026-12-06 with
+  the 2026-12-02 entry above (`backend` and `web/console` sent alone from
+  the commit, then `build api console` and `up -d --no-deps api console`,
+  BUILD_COMMIT 203cc1c; the database dumped first to `/opt/ga3da/backups/`).
