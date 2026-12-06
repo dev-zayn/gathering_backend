@@ -179,6 +179,8 @@ reconnecting by itself — and hands your page every frame through `window.gathe
 
     Your page hears `ended` once per round: when the round is over, whether the host finished it, it ran past its time limit, or the room closed while it was under way. To your game, the game is over either way; the room's own life is the app's business.
 
+    **A room may change games between rounds.** In the lobby, the host can switch the room to another game; the next round is played in it, with the same code, seats and players. A room plays one game at a time, and each round is the game the room had when that round started. Your page never sees the switch: a round of your game opens your game, and only your game's rounds reach your page. Round numbers count across the room's games, so your game's first round in a room may be round 3, and its rounds need not follow one another: take `round` from `room.current()` or the ticket, never count it yourself.
+
   </Col>
   <Col sticky>
 
@@ -680,7 +682,7 @@ reconnecting by itself — and hands your page every frame through `window.gathe
         No such room, or one that ended more than a day ago and is gone. Post when the game ends, not later.
       </Property>
       <Property name="invalid_fields: room" type="422">
-        `another_game`: the room was made for another game.
+        `another_game`: the round was played in another game. A room may change games between rounds, so your server may write only a round your game played: the one in your player's ticket is.
       </Property>
       <Property name="not_member" type="403">
         The token's player was never in the room. Use the token of somebody who played.

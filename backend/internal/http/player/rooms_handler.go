@@ -51,6 +51,13 @@ type roomPlayerRequest struct {
 	}
 }
 
+type roomGameRequest struct {
+	Room string `path:"room" maxLength:"24" example:"room_7f3k9d2m8q1x4b6n"`
+	Body struct {
+		Game string `json:"game" required:"true" maxLength:"64" example:"fixture.tap" doc:"A published game whose room block seats everybody in the room now."`
+	}
+}
+
 type scoreJSON struct {
 	Player string  `json:"player" required:"true" maxLength:"24"`
 	Score  float64 `json:"score" required:"true"`
@@ -175,6 +182,18 @@ func (h *Handler) registerRooms(api huma.API) {
 	}, h.handOver)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "room-game", Method: http.MethodPost, Path: "/v1/rooms/{room}/game",
+		Summary: "Change the room's game",
+		Description: "The host's, in the lobby, before the first round or between rounds: the next round is " +
+			"played in this game, with the same code, members, seats and sockets. The room's config becomes " +
+			"the game's room block. Every member hears game with the game, the config and lan. The room's " +
+			"own game changes nothing. room_started during a round, tournament_room in a match room, " +
+			"test_room in a test room, not_found for a game that is not published, game: not_a_room_game " +
+			"for one that seats fewer than two, too_many_players for one that seats fewer than the room holds.",
+		Tags: []string{"rooms"}, Metadata: session,
+	}, h.changeGame)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "room-invite", Method: http.MethodPost, Path: "/v1/rooms/{room}/invites",
 		Summary: "Invite friends",
 		Description: "A current member of an open room asks friends to it: each gets a room_invite " +
@@ -240,6 +259,14 @@ func (h *Handler) kick(ctx context.Context, in *roomPlayerRequest) (*noContent, 
 
 func (h *Handler) start(ctx context.Context, in *roomPath) (*roomResponse, error) {
 	r, err := h.Rooms.Start(ctx, caller.FromContext(ctx).Subject, in.Room)
+	if err != nil {
+		return nil, err
+	}
+	return &roomResponse{Body: r}, nil
+}
+
+func (h *Handler) changeGame(ctx context.Context, in *roomGameRequest) (*roomResponse, error) {
+	r, err := h.Rooms.ChangeGame(ctx, caller.FromContext(ctx).Subject, in.Room, in.Body.Game)
 	if err != nil {
 		return nil, err
 	}

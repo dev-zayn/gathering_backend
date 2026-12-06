@@ -82,16 +82,7 @@ func (s *Service) Create(ctx context.Context, playerID string, in CreateRequest)
 		return nil, errors.Invalid(map[string]string{"lan": "not_allowed"})
 	}
 
-	config := g.Room
-	if config.Players.Max > s.cfg.MaxMembers {
-		config.Players.Max = s.cfg.MaxMembers
-	}
-	if config.Players.Min > config.Players.Max {
-		config.Players.Min = config.Players.Max
-	}
-	if config.State == "" {
-		config.State = enum.StateBlob
-	}
+	config := s.configFor(g.Room)
 
 	now := data.Now()
 	room := &model.Room{
@@ -140,6 +131,21 @@ func (s *Service) Create(ctx context.Context, playerID string, in CreateRequest)
 		return nil, asError(err)
 	}
 	return s.Get(ctx, playerID, room.ID)
+}
+
+// configFor is a game's room block as a room keeps it: capped at what the
+// relay carries, and a shared state unless the block says none.
+func (s *Service) configFor(block model.RoomBlock) model.RoomBlock {
+	if block.Players.Max > s.cfg.MaxMembers {
+		block.Players.Max = s.cfg.MaxMembers
+	}
+	if block.Players.Min > block.Players.Max {
+		block.Players.Min = block.Players.Max
+	}
+	if block.State == "" {
+		block.State = enum.StateBlob
+	}
+	return block
 }
 
 // Join is by code, typed however a friend read it out. A current member gets

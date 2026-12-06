@@ -12,7 +12,7 @@ What is deliberately left for later is listed last.
 
 ## Words
 
-- **Room**: one game, one host, a six-character **code**, a **status**
+- **Room**: one game at a time (the host may change it between rounds: *Changing the game*), one host, a six-character **code**, a **status**
   (`lobby` → `playing` → back to `lobby` after every round → … → `ended`
   when the room closes), a **round** number, and a shape copied from the
   game's manifest `room` block when the room is made (min/max players, host
@@ -80,7 +80,7 @@ INDEX room_members_player ON room_members(player_id) WHERE left_at IS NULL
 logs.room_events(                -- since 00004
   id varchar(24) PK,             -- rev_ + 16
   at timestamptz, room_id, game_id, player_id ('' when the clock or an empty room did it),
-  event,                         -- created | joined | left | kicked | started | ended | host | results (M5) | finished (rounds)
+  event,                         -- created | joined | left | kicked | started | ended | host | results (M5) | finished (rounds) | game (*Changing the game*)
   detail jsonb
 )
 ```
@@ -191,6 +191,7 @@ adds `"room"`, the room the player is still in (a new `Room` field on
 | `room-finish` | `POST /v1/rooms/{room}/finish` | `{scores?}` | 200 Room (back in `lobby`) | 403 `not_member` / `host_only`, 409 `room_closed` / `room_not_started`, 422 `invalid_fields` (as `room-end`'s scores) |
 | `room-end` | `POST /v1/rooms/{room}/end` | `{scores?}` | 200 Room | 403 `not_member` / `host_only`, 409 `room_closed`, 422 `invalid_fields` (`scores: not_playing` in the lobby, `scores.N.player: not_a_member` / `duplicate`, `scores.N.rank: must_be_positive`) |
 | `room-host` | `POST /v1/rooms/{room}/host` | `{player}` | 200 Room | 403 `not_member` / `host_only`, 409 `room_closed`, 422 `invalid_fields` (`player: not_a_member`) |
+| `room-game` | `POST /v1/rooms/{room}/game` | `{game}` | 200 Room | 403 `not_member` / `host_only`, 409 `room_closed` / `room_started` / `tournament_room` / `test_room` / `too_many_players`, 404 `not_found`, 422 `invalid_fields` (`game: not_a_room_game`); *Changing the game* |
 | `room-ticket` | `GET /v1/rooms/{room}/ticket` | | 200 `{token, expires_in}` | 403 `not_member`, 409 `room_closed` |
 
 Inviting friends to a room, `room-invite` (`POST /v1/rooms/{room}/invites`),
@@ -311,6 +312,7 @@ Frames with a `seq` are the room's history; `hello`, `replay`, `pong` and
 | `finished` | `seq`, `at`, `by` (null for the sweeper), `round`, `reason` (`host` / `timeout`), `results` ([`{player, score, rank}`]) | a round is over and the room is back in its lobby; no socket closes |
 | `ended` | `seq`, `at`, `by` (null for the sweeper, an empty room and the console), `reason` (`host` / `empty` / `idle` / `admin` / `tournament`), `round`, `results` ([`{player, score, rank}`]: the end's scores, or the game's results when its server wrote them first) | the room ended |
 | `host` | `seq`, `player`, `by` (null when the old host left) | the host changed |
+| `game` | `seq`, `at`, `by`, `game`, `config`, `lan` | the host changed the room's game in its lobby (*Changing the game*) |
 | `kicked` | `seq`, `player`, `by` | the host removed someone |
 | `pong` | `at` | answers `ping` |
 | `error` | `code`, `ref?`, `version?` | a frame of this connection's was refused |
@@ -1015,6 +1017,117 @@ with the same reason, nobody named. `tournament` joins the end reasons
 everywhere they are listed (the Room's `end_reason`, the `ended` frame, the
 console). The Room gains `tournament` (the match and its tally, null for
 any other room), and so does the bridge context's `room`.
+
+## Changing the game (2026-12-06)
+
+The host may switch the room to another game in its lobby, before the first
+round or between rounds, and the next round is played in it: same room, code,
+members, seats and sockets, nobody leaves or rejoins. Where an earlier
+section says a room is one game for its whole life, this one is right: a room
+plays one game **at a time**, and each round is played in the game the room
+had when that round started.
+
+### The platform
+
+`POST /v1/rooms/{room}/game {game}` (operation `room-game`, host only,
+scope `session`), from the lobby only.
+
+- Refusals, in the host-only order: 403 `not_member`, 409 `room_closed`,
+  403 `host_only`; then 409 `room_started` (a round is playing: the game
+  changes between rounds); then 409 `tournament_room` (a match room plays
+  its match's game, docs/TOURNAMENTS.md); then 409 `test_room` (a test room
+  plays the build it was made with, docs/PUBLISHERS.md); then the game:
+  404 `not_found` (no such game, or not published: a room changes only to a
+  live game, never to a build under test, whoever tests it), 422
+  `invalid_fields` with `game: not_a_room_game` (its manifest's room block
+  seats fewer than two), then 409 `too_many_players` (the room's current
+  members are more than the game's `max`, capped as at creation). Fewer
+  members than its `min` is no refusal: the start says `too_few_players`.
+- The room's own game is no change: 200, the room as it is, no event, no
+  frame. It is told apart right after `test_room`, before the game is looked
+  up, so a room whose game was unpublished since is not refused its own.
+- Otherwise, under the room's row lock: `game_id` becomes the game,
+  `config` its manifest's room block copied as a new room's is (capped at
+  `RELAY_MAX_MEMBERS`, `state` `blob` when the block says none), `lan` stays
+  true only when the new block allows it, and `active_at` moves. The status,
+  round, host, visibility, code, members and seats stay. The relay's keys
+  stay too: the finished round's state stays readable until the next start
+  resets it, as between any two rounds, and the chat's history is kept.
+- It writes the event `game` (its `game_id` the new game; detail `{from,
+  round}`, `round` the rounds played so far) and publishes
+  `game{seq, at, by, game, config, lan}`: `game` the Room's `game` card,
+  `config` the Room's `config`, `lan` the Room's `lan`.
+- It answers 200 Room, with the new `game` and `config`. `results` are still
+  the last round's, played in the earlier game.
+
+Everything else follows the room's game as it stands:
+
+- **Joining.** `room-join {code, game}` compares `game` with the room's game
+  now (`another_game`); a join without `game` takes the room whatever it
+  plays.
+- **The launch, the ticket, the bridge context.** `POST
+  /v1/games/{game}/session?room=` wants the room's game now (`room:
+  another_game` otherwise); a ticket's `aud` is the room's game when it was
+  minted.
+- **A round's game.** Each round is its game's: its `started` event carries
+  that game's id, its results rows (`results.game_id`) name it, and so do the
+  history and `room-results`. The Room's `results`, while it waits in its
+  lobby after a change, are the last round's and its game's.
+- **The game's own server** (`POST /v1/bridge/results`) may write a round its
+  game played: `round` (default the room's) must be a round whose `started`
+  event names the token's game, else 422 `invalid_fields` `room:
+  another_game` as before. The rows it writes name that game. A room's game
+  that has not changed is the same rule as before.
+- **The chat** follows `config.chat`: a game that says `chat: false` turns
+  the room's chat off until a game that has one comes back.
+- The console's room page shows the room's game now; its event list carries
+  `game`.
+
+### Frames
+
+| `t` | Fields | When |
+|---|---|---|
+| `game` | `seq`, `at`, `by`, `game` (`{id, name, icon, orientation}`), `config` (the room block, flat), `lan` | the host changed the room's game; the room is still in its lobby |
+
+A client sets the Room's `game`, `config` and `lan` from it. The frame is a
+history frame like any other, so a reconnect replays it, and `hello` carries
+the room as it now stands. A game's page never hears it: pages open on a
+start, and the next start opens the room's game.
+
+### The app
+
+- The lobby's ticket gives the host «غيّر اللعبة» while the room waits in its
+  lobby (not in a match room nor a test room). It opens a sheet of the
+  store's room games: the room's own marked «تلعبونها هسه», one that seats
+  fewer than the room holds greyed with the reason. A pick calls `room-game`;
+  every refusal is worded.
+- The round's results give the host the same key over «رجوع للغرفة» and
+  «العب مرة ثانية». A change, from either place, takes every phone to the
+  lobby view (the results on screen were a round of the earlier game).
+- `RoomSession` takes the `game` frame (and its own call's answer) into the
+  Room: the ticket, the bar's title, the Play tab's room card, the chat's
+  key, the nearby record and `room.current()` follow. Everybody but the
+  host hears «غيّر <المضيف> اللعبة إلى <اللعبة>» as a toast when it comes
+  live (not from a replay).
+- The next start opens the new game on every phone, as on any start, with
+  the store's consent for its permissions first. A page of the room's earlier
+  game still on screen gives way to it; every page of the room parked in the
+  dock is closed, whatever its game.
+
+### Proofs
+
+- Platform: `biz/rooms/game_test.go` (the refusals in their order, the same
+  game changing nothing, the room's game, config and lan changed with the
+  round and members kept, the event and the frame, a join and a launch
+  following the new game, results per round keeping each round's game, the
+  game's server writing a round its game played and refused one it did
+  not), the e2e `TestChangingTheGame` (two studio games, both sockets
+  hearing `game`, round 2's ticket and results the new game's).
+- App: the frame's parsing, the session taking the frame, a replay and a
+  `hello` with another game, and its own answer, the toast for the others
+  only, the sheet (room games only, the current game, a game too small, the
+  pick), the refusals' words, the results' key, the dock closing the room's
+  parked pages.
 
 ## Not yet
 

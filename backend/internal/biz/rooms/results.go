@@ -88,7 +88,8 @@ type Submitted struct {
 
 // SubmitResults is the game's server writing a round's results. Its word is
 // the stronger: the round's rows are replaced whole, and the host's finish or
-// end leaves them be. The room's copy is rewritten to match when the round is
+// end leaves them be. A game writes only a round it played (the room may
+// have changed its game since). The room's copy is rewritten to match when the round is
 // its latest and no longer playing; a round under way keeps playing, and
 // nobody on the sockets is told.
 func (s *Service) SubmitResults(ctx context.Context, in Submission) (*Submitted, error) {
@@ -101,7 +102,17 @@ func (s *Service) SubmitResults(ctx context.Context, in Submission) (*Submitted,
 		if r == nil {
 			return errNotFound
 		}
-		if r.GameID != in.GameID {
+		// A round is the game's that played it (a room may change its game
+		// between rounds): the round asked for, or the room's own.
+		asked := r.Round
+		if in.Round != nil {
+			asked = *in.Round
+		}
+		played, err := roundGame(ctx, s.db, r, asked)
+		if err != nil {
+			return err
+		}
+		if played != in.GameID {
 			return errAnotherGame
 		}
 		ever, err := everMembers(ctx, s.db, r.ID)
@@ -145,7 +156,11 @@ func (s *Service) SubmitResults(ctx context.Context, in Submission) (*Submitted,
 				finished = *r.EndedAt
 			}
 		}
-		if err := s.writeResults(ctx, r, round, ever, in.PlayerID, enum.SubmitterGame, results, finished); err != nil {
+		// The rows name the game that played the round, whatever the room
+		// plays now.
+		of := *r
+		of.GameID = in.GameID
+		if err := s.writeResults(ctx, &of, round, ever, in.PlayerID, enum.SubmitterGame, results, finished); err != nil {
 			return err
 		}
 		if round != r.Round || r.Status == enum.RoomPlaying {

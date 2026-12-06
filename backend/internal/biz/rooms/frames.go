@@ -28,6 +28,7 @@ const (
 	FrameEnded    = "ended"
 	FrameHost     = "host"
 	FrameKicked   = "kicked"
+	FrameGame     = "game"
 	FramePong     = "pong"
 	FrameError    = "error"
 )
@@ -201,6 +202,18 @@ type HostChanged struct {
 	Seq    int64   `json:"seq,omitempty"`
 	Player string  `json:"player"`
 	By     *string `json:"by"`
+}
+
+// GameChanged is the host changing the room's game in its lobby: the
+// Room's game card, config and lan as they now stand.
+type GameChanged struct {
+	T      string     `json:"t"`
+	Seq    int64      `json:"seq,omitempty"`
+	At     string     `json:"at"`
+	By     string     `json:"by"`
+	Game   Game       `json:"game"`
+	Config RoomConfig `json:"config"`
+	LAN    bool       `json:"lan"`
 }
 
 // Kicked is the host removing somebody. A left frame follows it.

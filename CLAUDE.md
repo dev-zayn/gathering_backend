@@ -565,3 +565,19 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   a signup is a sighting (it was empty until the first refresh). Tests
   `TestLastSignInsAreTheNewestSessions` and the provider signup's; seen in
   Chrome against an api on the new code on :8097.
+- Changing a room's game (2026-12-06, the user's ask "add change the room's
+  game functionality to the app"), to `docs/ROOMS.md` "Changing the game"
+  (written first: a room plays one game at a time): `room-game` (`POST
+  /v1/rooms/{room}/game`, host only, in the lobby; refusals not_member,
+  room_closed, host_only, room_started, tournament_room, test_room, then the
+  room's own game a no-op, not_found, `game: not_a_room_game`,
+  too_many_players), `biz/rooms/game.go` (`ChangeGame`: game_id, config
+  through `configFor` as at create, lan only while the new game allows it;
+  event `game` `{from, round}`; frame `game{seq, at, by, game, config,
+  lan}`), `enum.EventGame`, and `SubmitResults` letting a game's server
+  write only a round its game played (`roundGame`, the round's `started`
+  event). No migration. Tests `biz/rooms/game_test.go`; the e2e
+  `TestChangingTheGame` (`cmd/e2e/rooms_game_test.go`) with `TestRooms` and
+  `TestFriends`, run against an api on the new code on :8097 over a
+  throwaway database. The docs site's Rooms page (round numbers count
+  across a room's games). Not deployed.

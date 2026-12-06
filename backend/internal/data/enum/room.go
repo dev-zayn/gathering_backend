@@ -78,10 +78,15 @@ const (
 	// EventFinished is a round over and the room back in its lobby: the
 	// host's finish, or the clock's on a round past its limit.
 	EventFinished RoomEvent = "finished"
+
+	// EventGame is the host changing the room's game in its lobby
+	// (docs/ROOMS.md, "Changing the game"); the row's game is the new one.
+	EventGame RoomEvent = "game"
 )
 
 var RoomEvents = []RoomEvent{
 	EventCreated, EventJoined, EventLeft, EventKicked, EventStarted, EventEnded, EventHost, EventResults, EventFinished,
+	EventGame,
 }
 
 func (e RoomEvent) Valid() bool { return in(RoomEvents, e) }
