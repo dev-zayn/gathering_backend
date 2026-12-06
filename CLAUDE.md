@@ -580,4 +580,7 @@ and `JWT_PRIVATE_KEY` (`make keys`); the sweep then signs in with that code.
   `TestChangingTheGame` (`cmd/e2e/rooms_game_test.go`) with `TestRooms` and
   `TestFriends`, run against an api on the new code on :8097 over a
   throwaway database. The docs site's Rooms page (round numbers count
-  across a room's games). Not deployed.
+  across a room's games). Live on ga3da.fun 2026-12-06 (`backend` and
+  `web/docs` sent alone from the commit, then `build api docs` and `up -d
+  --no-deps api docs`, BUILD_COMMIT 4df6f21; the database dumped first to
+  `/opt/ga3da/backups/`).
