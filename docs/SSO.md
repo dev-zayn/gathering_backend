@@ -35,7 +35,8 @@ out when the token says `email_verified: false` (a boolean, or Apple's
 string `"false"`). It is only shown in the console (docs/CONSOLE.md): never to
 another player, never to a game, never used to sign in or to match
 accounts. Google's tokens carry it; Apple's carry none, since the app asks
-Apple for no scopes. The name is still not read.
+Apple for the name alone (*The name*, below). The platform reads no name
+from a token.
 
 - A new pair: the signup token carries it (`idp_email`), and signup writes
   it with the pair.
@@ -73,6 +74,30 @@ pair is written to `identities` in the same transaction. The audit line
   on one account). Checked where the phone's `phone_taken` is.
 
 A player made this way has no `phone` in `/v1/me` (the field is left out).
+
+## The name (2026-12-06)
+
+A new player signing in with Google or Apple is not asked for a nickname
+(the user's ask: take the name from the provider). The app reads the name
+the provider gives the phone and signs up with it at once:
+
+- Google: the account's display name, from Google Sign-In on the phone.
+- Apple: the full name (given, then family), asked with the scope
+  `fullName`. Apple hands it to the phone, never in the identity token, and
+  only the first time the person signs in to the app with that Apple ID; the
+  person may edit or leave it out in Apple's sheet.
+
+The name, its spaces collapsed, is the nickname when it is 2 to 20
+characters (signup's own bounds); a longer one keeps its words from the
+first while they fit in 20. The avatar is one of the app's twelve, picked
+at random, and the language is the app's. The player changes either later
+from the Me tab.
+
+The app shows its nickname screen only when there is no name to use (none
+given, one character, or a first word longer than 20) or the signup with it
+is refused; the screen then holds whatever name came, for the person to
+finish. Nothing changes for a known account, or on the platform: signup is
+the call above, with the nickname the app sends.
 
 ## Settings
 
